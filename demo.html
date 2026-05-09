@@ -1,0 +1,1699 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VoxFlow UI 原型</title>
+<style>
+  :root {
+    --bg:          #f5f5f7;
+    --surface:     #ffffff;
+    --surface-2:   #f2f2f7;
+    --surface-3:   #e5e5ea;
+    --border:      #d1d1d6;
+    --border-light:#e5e5ea;
+    --sidebar-bg:  #f9f9fb;
+    --text-primary:#1c1c1e;
+    --text-secondary:#6c6c70;
+    --text-tertiary:#aeaeb2;
+    --accent:      #007aff;
+    --accent-light:#e8f3ff;
+    --accent-hover:#0062cc;
+    --red:         #ff3b30;
+    --green:       #34c759;
+    --orange:      #ff9500;
+    --shadow-sm:   0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.06);
+    --shadow-md:   0 4px 16px rgba(0,0,0,.10), 0 1px 4px rgba(0,0,0,.06);
+    --shadow-lg:   0 12px 40px rgba(0,0,0,.14), 0 2px 8px rgba(0,0,0,.06);
+    --radius:      10px;
+    --radius-sm:   7px;
+    --radius-lg:   14px;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    font-family: -apple-system, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    background: var(--bg);
+    color: var(--text-primary);
+    min-height: 100vh;
+    padding: 32px 24px 60px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 48px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .section-label {
+    font-size: 11px;
+    font-weight: 500;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+    margin-bottom: 10px;
+    text-align: center;
+  }
+
+  /* ═══════════════ 主窗口 ═══════════════ */
+  .main-window {
+    width: 720px;
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    border: 1px solid var(--border);
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+  }
+
+  /* 标题栏 */
+  .title-bar {
+    background: var(--sidebar-bg);
+    border-bottom: 1px solid var(--border-light);
+    padding: 0 16px;
+    height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    user-select: none;
+  }
+  .title-center {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+    letter-spacing: -.1px;
+  }
+  .title-bar-wrapper {
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+  }
+
+  /* 状态栏 */
+  .status-bar {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border-light);
+    padding: 8px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    border-radius: 20px;
+    padding: 4px 10px;
+    font-size: 12px;
+    color: var(--text-secondary);
+    font-weight: 500;
+  }
+  .dot {
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    flex-shrink: 0;
+  }
+  .dot.loading  { background: var(--orange); animation: pulse 1.2s infinite; }
+  .dot.recording{ background: var(--red);    animation: pulse .7s infinite; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.35} }
+
+  .hotkey-badge {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 4px 9px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    font-family: "SF Mono", "Fira Code", monospace;
+    letter-spacing: .3px;
+  }
+  .rec-button {
+    background: var(--accent);
+    border: none;
+    border-radius: var(--radius-sm);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 6px 14px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background .15s;
+    letter-spacing: -.1px;
+  }
+  .rec-button:hover { background: var(--accent-hover); }
+  .rec-button:disabled { background: var(--border); color: var(--text-tertiary); cursor: default; }
+
+  /* 内容布局 */
+  .content-area {
+    display: flex;
+    height: 400px;
+  }
+
+  /* 侧边栏 */
+  .sidebar {
+    width: 136px;
+    background: var(--sidebar-bg);
+    border-right: 1px solid var(--border-light);
+    padding: 8px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: var(--radius-sm);
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-secondary);
+    cursor: pointer;
+    transition: background .12s, color .12s;
+  }
+  .nav-item:hover { background: var(--surface-3); color: var(--text-primary); }
+  .nav-item.active {
+    background: var(--accent);
+    color: #fff;
+    font-weight: 500;
+  }
+  .nav-icon { font-size: 13px; width: 16px; text-align: center; flex-shrink: 0; }
+
+  /* 面板 */
+  .panel {
+    flex: 1;
+    padding: 16px 18px;
+    overflow-y: auto;
+    display: none;
+  }
+  .panel.active { display: block; }
+  .panel::-webkit-scrollbar { width: 5px; }
+  .panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* ── 历史记录 ── */
+  .history-list { display: flex; flex-direction: column; gap: 6px; }
+  .history-item {
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-sm);
+    padding: 9px 12px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    cursor: pointer;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .history-item:hover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-light); }
+  .history-meta { display: flex; flex-direction: column; gap: 3px; min-width: 38px; align-items: flex-end; flex-shrink: 0; }
+  .history-time { font-size: 11px; color: var(--text-tertiary); font-variant-numeric: tabular-nums; }
+  .app-badge {
+    font-size: 10px;
+    font-weight: 500;
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    color: var(--text-secondary);
+    padding: 1px 5px;
+    border-radius: 4px;
+    white-space: nowrap;
+  }
+  .history-text { font-size: 13px; color: var(--text-primary); line-height: 1.45; flex: 1; }
+  .history-actions { display: flex; gap: 4px; flex-shrink: 0; opacity: 0; transition: opacity .15s; }
+  .history-item:hover .history-actions { opacity: 1; }
+  .icon-btn {
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    border-radius: 5px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    padding: 3px 7px;
+    cursor: pointer;
+    transition: all .12s;
+    font-family: inherit;
+  }
+  .icon-btn:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .icon-btn.danger:hover { background: var(--red); border-color: var(--red); color: #fff; }
+
+  /* ── 设置面板通用 ── */
+  .settings-group {
+    margin-bottom: 20px;
+  }
+  .group-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: .5px;
+    text-transform: uppercase;
+    color: var(--text-tertiary);
+    margin-bottom: 6px;
+    padding: 0 2px;
+  }
+  .settings-card {
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-sm);
+    overflow: hidden;
+  }
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border-light);
+    gap: 16px;
+  }
+  .setting-row:last-child { border-bottom: none; }
+  .setting-label { font-size: 13px; color: var(--text-primary); font-weight: 400; }
+  .setting-sub { font-size: 11.5px; color: var(--text-tertiary); margin-top: 2px; }
+
+  /* 控件 */
+  select, input[type="text"], input[type="password"], input[type="number"] {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-primary);
+    padding: 5px 9px;
+    font-size: 12.5px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  select:focus, input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-light);
+  }
+  input[type="password"] { font-family: "SF Mono", monospace; letter-spacing: 2px; }
+
+  .toggle {
+    width: 34px; height: 20px;
+    background: var(--green);
+    border-radius: 10px;
+    position: relative;
+    cursor: pointer;
+    transition: background .2s;
+    flex-shrink: 0;
+  }
+  .toggle::after {
+    content: '';
+    position: absolute;
+    width: 16px; height: 16px;
+    background: #fff;
+    border-radius: 50%;
+    top: 2px; right: 2px;
+    transition: right .2s;
+    box-shadow: 0 1px 3px rgba(0,0,0,.2);
+  }
+  .toggle.off { background: var(--border); }
+  .toggle.off::after { right: 16px; }
+
+  .btn-sm {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text-secondary);
+    font-size: 12px;
+    font-weight: 500;
+    padding: 5px 11px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all .15s;
+    white-space: nowrap;
+  }
+  .btn-sm:hover { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .btn-sm.primary {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .btn-sm.primary:hover { background: var(--accent-hover); }
+  .btn-sm.danger:hover { background: var(--red); border-color: var(--red); color: #fff; }
+
+  .status-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    font-weight: 500;
+    padding: 3px 9px;
+    border-radius: 12px;
+    flex-shrink: 0;
+  }
+  .status-tag.ok   { background: #e9faf0; color: #1a7f3c; border: 1px solid #a8debb; }
+  .status-tag.warn { background: #fff8e6; color: #a35d00; border: 1px solid #ffd580; }
+  .status-tag.off  { background: var(--surface-2); color: var(--text-tertiary); border: 1px solid var(--border-light); }
+
+  /* ── LLM 设置 ── */
+  .api-row { display: flex; align-items: center; gap: 6px; }
+
+  /* ── 词典 ── */
+  .dict-toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+  }
+  .dict-stats { font-size: 12px; color: var(--text-tertiary); }
+  .dict-actions { display: flex; gap: 6px; }
+
+  .dict-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .dict-table th {
+    text-align: left;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: .4px;
+    color: var(--text-tertiary);
+    padding: 0 10px 6px;
+    border-bottom: 1px solid var(--border-light);
+  }
+  .dict-table td {
+    padding: 7px 10px;
+    border-bottom: 1px solid var(--border-light);
+    vertical-align: middle;
+  }
+  .dict-table tr:last-child td { border-bottom: none; }
+  .dict-table tr:hover td { background: var(--surface-2); }
+  .word-wrong  { color: var(--red); font-weight: 500; }
+  .word-arrow  { color: var(--text-tertiary); font-size: 12px; text-align: center; }
+  .word-right  { color: #1a7f3c; font-weight: 500; }
+  .word-freq   { color: var(--text-tertiary); font-size: 12px; text-align: right; }
+  .word-source {
+    font-size: 10.5px;
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    border-radius: 4px;
+    padding: 1px 5px;
+    color: var(--text-secondary);
+  }
+  .del-btn {
+    background: none;
+    border: none;
+    color: var(--text-tertiary);
+    cursor: pointer;
+    font-size: 13px;
+    padding: 2px 4px;
+    border-radius: 4px;
+    transition: all .12s;
+  }
+  .del-btn:hover { background: #fff0ee; color: var(--red); }
+
+  /* ═══════════════ 录音悬浮条（紧凑可拖动） ═══════════════ */
+  .overlay {
+    width: 248px;
+    background: rgba(255,255,255,0.94);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: 7px 12px 7px 10px;
+    box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(24px) saturate(1.8);
+    -webkit-backdrop-filter: blur(24px) saturate(1.8);
+    cursor: grab;
+    user-select: none;
+  }
+  .overlay:active { cursor: grabbing; }
+  .overlay-row {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .drag-grip {
+    color: var(--text-tertiary);
+    font-size: 11px;
+    letter-spacing: -1px;
+    line-height: 1;
+    flex-shrink: 0;
+    opacity: .5;
+  }
+  .rec-dot-lg {
+    width: 8px; height: 8px;
+    background: var(--red);
+    border-radius: 50%;
+    animation: pulse .7s infinite;
+    flex-shrink: 0;
+  }
+  .overlay-time {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-primary);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+    min-width: 28px;
+  }
+  .waveform {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 20px;
+    flex: 1;
+  }
+  .wave-bar {
+    flex: 1;
+    background: var(--accent);
+    border-radius: 2px;
+    opacity: .7;
+    animation: wave 1.2s ease-in-out infinite;
+  }
+  @keyframes wave { 0%,100%{height:3px;opacity:.3} 50%{height:16px;opacity:.9} }
+  .wave-bar:nth-child(1)  { animation-delay:.00s }
+  .wave-bar:nth-child(2)  { animation-delay:.10s }
+  .wave-bar:nth-child(3)  { animation-delay:.20s }
+  .wave-bar:nth-child(4)  { animation-delay:.05s }
+  .wave-bar:nth-child(5)  { animation-delay:.15s }
+  .wave-bar:nth-child(6)  { animation-delay:.25s }
+  .wave-bar:nth-child(7)  { animation-delay:.08s }
+  .wave-bar:nth-child(8)  { animation-delay:.18s }
+  .wave-bar:nth-child(9)  { animation-delay:.03s }
+  .wave-bar:nth-child(10) { animation-delay:.13s }
+  .wave-bar:nth-child(11) { animation-delay:.22s }
+  .wave-bar:nth-child(12) { animation-delay:.07s }
+  .overlay-app-chip {
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    border-radius: 10px;
+    padding: 2px 7px;
+    font-size: 11px;
+    color: var(--text-secondary);
+    font-weight: 500;
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .close-x { background: none; border: none; color: var(--text-tertiary); font-size: 13px; cursor: pointer; line-height:1; padding: 2px 3px; border-radius: 4px; flex-shrink:0; }
+  .close-x:hover { background: var(--surface-2); color: var(--text-secondary); }
+
+  /* ═══════════════ 处理中悬浮条 ═══════════════ */
+  .processing {
+    width: 320px;
+    background: rgba(255,255,255,0.92);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 12px 14px;
+    box-shadow: var(--shadow-lg);
+    backdrop-filter: blur(20px) saturate(1.8);
+    -webkit-backdrop-filter: blur(20px) saturate(1.8);
+  }
+  .proc-header { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .spinner {
+    width: 13px; height: 13px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .7s linear infinite;
+    flex-shrink: 0;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .proc-label { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+  .proc-steps { display: flex; align-items: center; gap: 0; }
+  .step-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-weight: 500;
+  }
+  .step-item.done   { background: #e9faf0; color: #1a7f3c; }
+  .step-item.active { background: var(--accent-light); color: var(--accent); }
+  .step-item.pending{ color: var(--text-tertiary); }
+  .step-arrow { color: var(--text-tertiary); font-size: 10px; margin: 0 2px; }
+
+  /* ═══════════════ 兜底卡片 ═══════════════ */
+  .fallback {
+    width: 300px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    box-shadow: var(--shadow-lg);
+  }
+  .fallback-head {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-light);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .fallback-title {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-primary);
+  }
+  .fallback-body { padding: 12px 14px 14px; }
+  .fallback-text-box {
+    background: var(--surface-2);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-sm);
+    padding: 9px 11px;
+    font-size: 13.5px;
+    color: var(--text-primary);
+    line-height: 1.55;
+    margin-bottom: 9px;
+    min-height: 42px;
+  }
+  .fallback-note {
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    margin-bottom: 11px;
+    line-height: 1.5;
+  }
+  .fallback-copy-btn {
+    width: 100%;
+    background: var(--accent);
+    border: none;
+    border-radius: var(--radius-sm);
+    color: #fff;
+    font-size: 13px;
+    font-weight: 500;
+    padding: 9px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: background .15s;
+    letter-spacing: -.1px;
+  }
+  .fallback-copy-btn:hover { background: var(--accent-hover); }
+  .fallback-foot {
+    font-size: 11px;
+    color: var(--text-tertiary);
+    text-align: center;
+    padding: 6px 14px 10px;
+    border-top: 1px solid var(--border-light);
+  }
+
+  /* ═══════════════ Prompt 规则列表 ═══════════════ */
+  .prompt-rule-list { display: flex; flex-direction: column; gap: 5px; }
+  .prompt-rule-card {
+    background: var(--surface);
+    border: 1px solid var(--border-light);
+    border-radius: var(--radius-sm);
+    padding: 9px 12px;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .prompt-rule-card:hover { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-light); }
+  .prompt-rule-card.is-default { border-left: 3px solid var(--accent); }
+  .rule-icon {
+    font-size: 18px;
+    line-height: 1;
+    margin-top: 1px;
+    flex-shrink: 0;
+  }
+  .rule-body { flex: 1; min-width: 0; }
+  .rule-name {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-primary);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .rule-default-badge {
+    font-size: 10px;
+    font-weight: 500;
+    background: var(--accent-light);
+    color: var(--accent);
+    padding: 1px 6px;
+    border-radius: 10px;
+    border: 1px solid #c0daff;
+  }
+  .rule-apps {
+    font-size: 11.5px;
+    color: var(--text-tertiary);
+    margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rule-preview {
+    font-size: 11.5px;
+    color: var(--text-secondary);
+    margin-top: 4px;
+    line-height: 1.45;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .rule-actions { display: flex; gap: 4px; flex-shrink: 0; }
+
+  /* ═══════════════ 弹窗 ═══════════════ */
+  .modal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,.25);
+    backdrop-filter: blur(4px);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    width: 500px;
+    max-width: 96vw;
+    box-shadow: var(--shadow-lg);
+    overflow: hidden;
+  }
+  .modal-head {
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--border-light);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .modal-title { font-size: 14px; font-weight: 600; color: var(--text-primary); }
+  .modal-body { padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .modal-field { display: flex; flex-direction: column; gap: 5px; }
+  .modal-label { font-size: 12px; font-weight: 500; color: var(--text-secondary); }
+  .modal-input {
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text-primary);
+    padding: 7px 10px;
+    font-size: 13px;
+    font-family: inherit;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+    width: 100%;
+  }
+  .modal-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-light); }
+  .modal-textarea {
+    resize: vertical;
+    min-height: 120px;
+    line-height: 1.6;
+    font-size: 12.5px;
+  }
+  .modal-hint { font-size: 11.5px; color: var(--text-tertiary); line-height: 1.5; }
+  .modal-foot {
+    padding: 12px 16px;
+    border-top: 1px solid var(--border-light);
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  /* ═══════════════ 应用选择器 ═══════════════ */
+  .app-chips-box {
+    min-height: 36px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 5px 28px 5px 8px;
+    cursor: pointer;
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-items: center;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .app-chips-box:hover, .app-chips-box.open {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-light);
+  }
+  .app-chips-inner { display: flex; flex-wrap: wrap; gap: 4px; }
+  .app-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: var(--accent-light);
+    border: 1px solid #c0daff;
+    border-radius: 12px;
+    padding: 2px 7px 2px 6px;
+    font-size: 12px;
+    color: var(--accent);
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .chip-icon { font-size: 13px; }
+  .chip-remove {
+    background: none; border: none;
+    color: #89b8f5; cursor: pointer;
+    font-size: 11px; line-height: 1;
+    padding: 0 0 0 1px;
+  }
+  .chip-remove:hover { color: var(--red); }
+  .app-chips-placeholder { font-size: 12.5px; color: var(--text-tertiary); pointer-events: none; }
+  .app-chips-arrow {
+    position: absolute; right: 9px; top: 50%;
+    transform: translateY(-50%);
+    color: var(--text-tertiary); font-size: 11px;
+    transition: transform .2s;
+    pointer-events: none;
+  }
+  .app-chips-box.open .app-chips-arrow { transform: translateY(-50%) rotate(180deg); }
+
+  .app-picker-dropdown {
+    display: none;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    box-shadow: var(--shadow-md);
+    overflow: hidden;
+    margin-top: 4px;
+  }
+  .app-picker-dropdown.open { display: block; }
+  .app-picker-search-row { padding: 8px 10px; border-bottom: 1px solid var(--border-light); }
+  .app-picker-search {
+    width: 100%;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 9px;
+    font-size: 12.5px;
+    font-family: inherit;
+    color: var(--text-primary);
+    outline: none;
+  }
+  .app-picker-search:focus { border-color: var(--accent); }
+  .app-picker-body { max-height: 200px; overflow-y: auto; padding: 6px 8px; }
+  .app-picker-body::-webkit-scrollbar { width: 4px; }
+  .app-picker-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  .app-cat-label {
+    font-size: 10.5px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: .5px; color: var(--text-tertiary);
+    padding: 6px 4px 3px; margin-top: 2px;
+  }
+  .app-option {
+    display: flex; align-items: center; gap: 8px;
+    padding: 6px 8px; border-radius: 6px;
+    cursor: pointer; font-size: 13px; color: var(--text-primary);
+    transition: background .12s;
+  }
+  .app-option:hover { background: var(--surface-2); }
+  .app-option.selected { background: var(--accent-light); color: var(--accent); }
+  .app-option.selected .app-opt-check { opacity: 1; }
+  .app-opt-icon { font-size: 16px; flex-shrink: 0; }
+  .app-opt-name { flex: 1; }
+  .app-opt-proc { font-size: 11px; color: var(--text-tertiary); }
+  .app-opt-check { opacity: 0; color: var(--accent); font-size: 13px; flex-shrink: 0; }
+  .app-option.hidden { display: none; }
+
+  /* ═══════════════ 浮动行布局 ═══════════════ */
+  .demo-row {
+    display: flex;
+    gap: 32px;
+    align-items: flex-start;
+    justify-content: center;
+  }
+  .demo-col { display: flex; flex-direction: column; align-items: center; }
+</style>
+</head>
+<body>
+
+<!-- ═══════════ 主窗口 ═══════════ -->
+<div class="demo-col" style="width:720px">
+  <div class="section-label">主窗口</div>
+  <div class="main-window">
+
+    <!-- 标题栏 -->
+    <div class="title-bar">
+      <div class="title-bar-wrapper">
+        <div class="title-center">
+          <span>🎙</span>
+          <span>VoxFlow</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 状态栏 -->
+    <div class="status-bar">
+      <div class="status-pill">
+        <div class="dot" id="statusDot"></div>
+        <span id="statusText">就绪</span>
+        <span style="color:var(--border);margin:0 2px">·</span>
+        <span style="font-size:11.5px;color:var(--text-tertiary)">large-v3-turbo</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:8px">
+        <span class="hotkey-badge">⌃ ⌥ Space</span>
+        <button class="rec-button" id="recBtn" onclick="simulateRecord()">开始录音</button>
+      </div>
+    </div>
+
+    <!-- 主内容 -->
+    <div class="content-area">
+
+      <!-- 侧边栏 -->
+      <div class="sidebar">
+        <div class="nav-item active" id="nav-history" onclick="switchPanel('history')">
+          <span class="nav-icon">📋</span>历史记录
+        </div>
+        <div class="nav-item" id="nav-general" onclick="switchPanel('general')">
+          <span class="nav-icon">⚙️</span>通用
+        </div>
+        <div class="nav-item" id="nav-model" onclick="switchPanel('model')">
+          <span class="nav-icon">🧠</span>模型
+        </div>
+        <div class="nav-item" id="nav-llm" onclick="switchPanel('llm')">
+          <span class="nav-icon">✨</span>润色
+        </div>
+        <div class="nav-item" id="nav-dict" onclick="switchPanel('dict')">
+          <span class="nav-icon">📖</span>词典
+        </div>
+      </div>
+
+      <!-- ── 历史记录 ── -->
+      <div class="panel active" id="panel-history">
+        <div class="history-list">
+          <div class="history-item">
+            <div class="history-meta">
+              <span class="history-time">14:38</span>
+              <span class="app-badge">微信</span>
+            </div>
+            <div class="history-text">帮我把这个文件发到群里，谢谢。</div>
+            <div class="history-actions">
+              <button class="icon-btn">复制</button>
+              <button class="icon-btn danger">删除</button>
+            </div>
+          </div>
+          <div class="history-item">
+            <div class="history-meta">
+              <span class="history-time">14:32</span>
+              <span class="app-badge">VS Code</span>
+            </div>
+            <div class="history-text">打开 config.yaml 文件看一下配置。</div>
+            <div class="history-actions">
+              <button class="icon-btn">复制</button>
+              <button class="icon-btn danger">删除</button>
+            </div>
+          </div>
+          <div class="history-item">
+            <div class="history-meta">
+              <span class="history-time">14:20</span>
+              <span class="app-badge">记事本</span>
+            </div>
+            <div class="history-text">明天下午三点开会，记得提醒我。</div>
+            <div class="history-actions">
+              <button class="icon-btn">复制</button>
+              <button class="icon-btn danger">删除</button>
+            </div>
+          </div>
+          <div class="history-item">
+            <div class="history-meta">
+              <span class="history-time">14:15</span>
+              <span class="app-badge">Chrome</span>
+            </div>
+            <div class="history-text">The latency is around 300 milliseconds on GPU.</div>
+            <div class="history-actions">
+              <button class="icon-btn">复制</button>
+              <button class="icon-btn danger">删除</button>
+            </div>
+          </div>
+          <div class="history-item">
+            <div class="history-meta">
+              <span class="history-time">14:08</span>
+              <span class="app-badge">微信</span>
+            </div>
+            <div class="history-text">这个方案的端到端延迟大概是多少？</div>
+            <div class="history-actions">
+              <button class="icon-btn">复制</button>
+              <button class="icon-btn danger">删除</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── 通用设置 ── -->
+      <div class="panel" id="panel-general">
+        <div class="settings-group">
+          <div class="group-title">快捷键</div>
+          <div class="settings-card">
+            <div class="setting-row">
+              <div class="setting-label">录音快捷键</div>
+              <span class="hotkey-badge" style="cursor:pointer" title="点击修改">Ctrl + Alt + Space</span>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">触发模式</div>
+                <div class="setting-sub">PTT = 按住说话；Toggle = 单击开关；Hybrid = 短按切换 / 长按按住</div>
+              </div>
+              <select>
+                <option>PTT — 按住说话</option>
+                <option>Toggle — 单击开关</option>
+                <option>Hybrid — 混合</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="settings-group">
+          <div class="group-title">系统</div>
+          <div class="settings-card">
+            <div class="setting-row">
+              <div class="setting-label">开机自启</div>
+              <div class="toggle"></div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">关闭时最小化到托盘</div>
+              <div class="toggle"></div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">静音误触保护</div>
+                <div class="setting-sub">录音能量过低时自动跳过转录</div>
+              </div>
+              <div class="toggle"></div>
+            </div>
+          </div>
+        </div>
+        <div class="settings-group">
+          <div class="group-title">音频</div>
+          <div class="settings-card">
+            <div class="setting-row">
+              <div class="setting-label">输入设备</div>
+              <select>
+                <option>系统默认麦克风</option>
+                <option>耳机麦克风</option>
+                <option>USB 麦克风</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── 模型设置 ── -->
+      <div class="panel" id="panel-model">
+        <div class="settings-group">
+          <div class="group-title">Whisper 模型</div>
+          <div class="settings-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">模型大小</div>
+                <div class="setting-sub">large-v3-turbo 在速度与准确率之间最佳平衡</div>
+              </div>
+              <select>
+                <option>tiny — 最快，精度较低</option>
+                <option>base</option>
+                <option>small</option>
+                <option>medium</option>
+                <option selected>large-v3-turbo ★ 推荐</option>
+                <option>large-v3</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">计算设备</div>
+              <select>
+                <option selected>CUDA（GPU）</option>
+                <option>CPU</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">识别语言</div>
+                <div class="setting-sub">自动识别支持中英文混合</div>
+              </div>
+              <select>
+                <option selected>自动识别（中英混合）</option>
+                <option>仅中文</option>
+                <option>仅英文</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">模型状态</div>
+              <span class="status-tag ok">✓ 已就绪</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ── LLM 润色 ── -->
+      <div class="panel" id="panel-llm">
+        <div class="settings-group">
+          <div class="group-title">润色设置</div>
+          <div class="settings-card">
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">启用润色</div>
+                <div class="setting-sub">需填入 API Key 后生效</div>
+              </div>
+              <div class="toggle off"></div>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">词典自动学习</div>
+                <div class="setting-sub">对比 ASR 与润色结果，自动更新词典</div>
+              </div>
+              <div class="toggle"></div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">润色超时（秒）</div>
+              <input type="number" value="3" style="width:60px">
+            </div>
+          </div>
+        </div>
+        <div class="settings-group">
+          <div class="group-title">API 配置</div>
+          <div class="settings-card">
+            <div class="setting-row">
+              <div class="setting-label">服务商预设</div>
+              <select onchange="handlePreset(this.value)">
+                <option value="groq">Groq（免费，推荐）</option>
+                <option value="openai">OpenAI</option>
+                <option value="custom">自定义端点</option>
+              </select>
+            </div>
+            <div class="setting-row">
+              <div>
+                <div class="setting-label">API URL</div>
+                <div class="setting-sub">兼容任意 OpenAI 协议端点</div>
+              </div>
+              <input type="text" id="apiUrl" value="https://api.groq.com/openai/v1" style="width:240px">
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">API Key</div>
+              <div class="api-row">
+                <input type="password" id="apiKey" placeholder="gsk_xxxx..." style="width:190px">
+                <button class="btn-sm" onclick="this.textContent='✓ 有效';this.style.background='#e9faf0';this.style.color='#1a7f3c';this.style.borderColor='#a8debb'">验证</button>
+              </div>
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">模型名称</div>
+              <input type="text" id="modelName" value="llama-3.3-70b-versatile" style="width:240px">
+            </div>
+            <div class="setting-row">
+              <div class="setting-label">连接状态</div>
+              <span class="status-tag off" id="llmStatus">— 未配置</span>
+            </div>
+          </div>
+        </div>
+        <div class="settings-group">
+          <div class="group-title" style="display:flex;align-items:center;justify-content:space-between">
+            <span>上下文感知 Prompt</span>
+            <button class="btn-sm primary" style="text-transform:none;font-size:11px;padding:3px 9px" onclick="openPromptModal()">+ 添加规则</button>
+          </div>
+          <div class="prompt-rule-list" id="promptRuleList">
+            <!-- 规则由 JS 渲染 -->
+          </div>
+          <p style="font-size:11.5px;color:var(--text-tertiary);margin-top:8px;line-height:1.6">
+            💡 VoxFlow 会检测当前前台应用名，匹配第一条符合的规则。「默认」规则兜底，不可删除。
+          </p>
+        </div>
+      </div>
+
+      <!-- ── 词典 ── -->
+      <div class="panel" id="panel-dict">
+        <div class="dict-toolbar">
+          <span class="dict-stats">共 5 条词语替换规则</span>
+          <div class="dict-actions">
+            <button class="btn-sm" onclick="this.textContent='✓ 已导出';setTimeout(()=>this.textContent='导出 CSV',1500)">导出 CSV</button>
+            <button class="btn-sm">导入</button>
+            <button class="btn-sm primary">+ 添加</button>
+          </div>
+        </div>
+        <div class="settings-card">
+          <table class="dict-table">
+            <thead>
+              <tr>
+                <th>识别错误</th>
+                <th></th>
+                <th>正确写法</th>
+                <th>来源</th>
+                <th style="text-align:right">次数</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><span class="word-wrong">绕钟</span></td>
+                <td class="word-arrow">→</td>
+                <td><span class="word-right">闹钟</span></td>
+                <td><span class="word-source">自动学习</span></td>
+                <td class="word-freq">4 次</td>
+                <td><button class="del-btn" title="删除">✕</button></td>
+              </tr>
+              <tr>
+                <td><span class="word-wrong">VoiceFlow</span></td>
+                <td class="word-arrow">→</td>
+                <td><span class="word-right">VoxFlow</span></td>
+                <td><span class="word-source">自动学习</span></td>
+                <td class="word-freq">6 次</td>
+                <td><button class="del-btn">✕</button></td>
+              </tr>
+              <tr>
+                <td><span class="word-wrong">法斯特</span></td>
+                <td class="word-arrow">→</td>
+                <td><span class="word-right">faster-whisper</span></td>
+                <td><span class="word-source">自动学习</span></td>
+                <td class="word-freq">3 次</td>
+                <td><button class="del-btn">✕</button></td>
+              </tr>
+              <tr>
+                <td><span class="word-wrong">库斯托姆</span></td>
+                <td class="word-arrow">→</td>
+                <td><span class="word-right">CustomTkinter</span></td>
+                <td><span class="word-source">手动添加</span></td>
+                <td class="word-freq">2 次</td>
+                <td><button class="del-btn">✕</button></td>
+              </tr>
+              <tr>
+                <td><span class="word-wrong">喃喃</span></td>
+                <td class="word-arrow">→</td>
+                <td><span class="word-right">Groq</span></td>
+                <td><span class="word-source">自动学习</span></td>
+                <td class="word-freq">2 次</td>
+                <td><button class="del-btn">✕</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="font-size:11.5px;color:var(--text-tertiary);margin-top:10px;line-height:1.6">
+          💡 词典词汇会自动注入识别提示词，越用越准。导出 CSV 后可在 Excel 中批量编辑再导入。
+        </p>
+      </div>
+
+    </div><!-- /content-area -->
+  </div><!-- /main-window -->
+</div>
+
+<!-- ═══════════ 悬浮组件 ═══════════ -->
+<div class="demo-row">
+  <div class="demo-col">
+    <div class="section-label">录音中悬浮条（可拖动，任意位置）</div>
+    <div class="overlay" id="overlayEl">
+      <div class="overlay-row">
+        <span class="drag-grip">⠿</span>
+        <div class="rec-dot-lg"></div>
+        <span class="overlay-time" id="overlayTime">2.3s</span>
+        <div class="waveform">
+          <div class="wave-bar"></div><div class="wave-bar"></div>
+          <div class="wave-bar"></div><div class="wave-bar"></div>
+          <div class="wave-bar"></div><div class="wave-bar"></div>
+          <div class="wave-bar"></div><div class="wave-bar"></div>
+          <div class="wave-bar"></div><div class="wave-bar"></div>
+          <div class="wave-bar"></div><div class="wave-bar"></div>
+        </div>
+        <span class="overlay-app-chip">微信</span>
+        <button class="close-x">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo-col">
+    <div class="section-label">处理中</div>
+    <div class="processing">
+      <div class="proc-header">
+        <div class="spinner"></div>
+        <span class="proc-label">处理中...</span>
+      </div>
+      <div class="proc-steps">
+        <div class="step-item done">✓ ASR 转录</div>
+        <span class="step-arrow">›</span>
+        <div class="step-item active">⟳ LLM 润色</div>
+        <span class="step-arrow">›</span>
+        <div class="step-item pending">○ 注入文字</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="demo-col">
+    <div class="section-label">粘贴兜底卡片（右下角）</div>
+    <div class="fallback">
+      <div class="fallback-head">
+        <div class="fallback-title">
+          <span>📋</span>
+          <span>识别结果</span>
+        </div>
+        <button class="close-x">✕</button>
+      </div>
+      <div class="fallback-body">
+        <div class="fallback-text-box">帮我把这个文件发到群里，谢谢。</div>
+        <div class="fallback-note">当前窗口无法自动粘贴，文字已复制到剪贴板，请手动 Ctrl+V。</div>
+        <button class="fallback-copy-btn"
+          onclick="this.textContent='✓ 已复制！';setTimeout(()=>this.textContent='复制到剪贴板',1500)">
+          复制到剪贴板
+        </button>
+      </div>
+      <div class="fallback-foot">5 秒后自动关闭</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════ Prompt 编辑弹窗 ═══════════ -->
+<div class="modal-overlay" id="promptModal">
+  <div class="modal">
+    <div class="modal-head">
+      <span class="modal-title" id="modalTitle">编辑 Prompt 规则</span>
+      <button class="close-x" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body">
+      <div style="display:flex;gap:8px">
+        <div class="modal-field" style="flex:0 0 60px">
+          <label class="modal-label">图标</label>
+          <input class="modal-input" id="mIcon" value="📝" style="text-align:center;font-size:18px;padding:4px">
+        </div>
+        <div class="modal-field" style="flex:1">
+          <label class="modal-label">规则名称</label>
+          <input class="modal-input" id="mName" placeholder="例：聊天 / 即时通讯">
+        </div>
+      </div>
+      <div class="modal-field" id="mAppsRow">
+        <label class="modal-label">匹配应用</label>
+        <!-- 已选 chips -->
+        <div class="app-chips-box" id="appChipsBox" onclick="toggleAppPicker()">
+          <div id="appChipsInner" class="app-chips-inner"></div>
+          <span class="app-chips-placeholder" id="appChipsPlaceholder">点击选择应用…</span>
+          <span class="app-chips-arrow" id="appPickerArrow">▾</span>
+        </div>
+        <!-- 下拉选择器 -->
+        <div class="app-picker-dropdown" id="appPickerDropdown">
+          <div class="app-picker-search-row">
+            <input class="app-picker-search" id="appPickerSearch" placeholder="搜索应用…" oninput="filterApps(this.value)" onclick="event.stopPropagation()">
+          </div>
+          <div class="app-picker-body" id="appPickerBody"></div>
+        </div>
+        <input type="hidden" id="mApps">
+        <span class="modal-hint">VoxFlow 自动检测前台窗口，匹配所选应用时使用此规则的 Prompt。</span>
+      </div>
+      <div class="modal-field">
+        <label class="modal-label">润色 Prompt（用 <code style="background:var(--surface-2);padding:1px 4px;border-radius:3px;font-size:11px">{text}</code> 代表转录原文）</label>
+        <textarea class="modal-input modal-textarea" id="mPrompt"></textarea>
+        <span class="modal-hint">模型会收到这段 Prompt，请确保末尾包含 {text} 占位符。超时或润色失败时自动回退到 ASR 原文。</span>
+      </div>
+    </div>
+    <div class="modal-foot">
+      <button class="btn-sm" onclick="closeModal()">取消</button>
+      <button class="btn-sm primary" onclick="saveRule()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const presets = {
+    groq:   { url: 'https://api.groq.com/openai/v1',   model: 'llama-3.3-70b-versatile' },
+    openai: { url: 'https://api.openai.com/v1',         model: 'gpt-4o-mini' },
+    custom: { url: '',                                   model: '' },
+  };
+
+  function handlePreset(v) {
+    const p = presets[v];
+    document.getElementById('apiUrl').value   = p.url;
+    document.getElementById('modelName').value = p.model;
+    if (v === 'custom') document.getElementById('apiUrl').focus();
+  }
+
+  function switchPanel(name) {
+    document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    document.getElementById('panel-' + name).classList.add('active');
+    document.getElementById('nav-'   + name).classList.add('active');
+  }
+
+  function simulateRecord() {
+    const dot = document.getElementById('statusDot');
+    const txt = document.getElementById('statusText');
+    const btn = document.getElementById('recBtn');
+
+    dot.className = 'dot recording';
+    txt.textContent = '录音中';
+    btn.textContent = '松开停止';
+    btn.disabled = true;
+
+    setTimeout(() => {
+      dot.className = 'dot loading';
+      txt.textContent = '处理中';
+      setTimeout(() => {
+        dot.className = 'dot';
+        txt.textContent = '就绪';
+        btn.textContent = '开始录音';
+        btn.disabled = false;
+        // 插入历史
+        const list = document.querySelector('.history-list');
+        const now  = new Date();
+        const t    = `${now.getHours()}:${String(now.getMinutes()).padStart(2,'0')}`;
+        const el   = document.createElement('div');
+        el.className = 'history-item';
+        el.innerHTML = `
+          <div class="history-meta">
+            <span class="history-time">${t}</span>
+            <span class="app-badge">演示</span>
+          </div>
+          <div class="history-text">这是一条演示转录文字，通过 LLM 润色后的结果。</div>
+          <div class="history-actions">
+            <button class="icon-btn">复制</button>
+            <button class="icon-btn danger">删除</button>
+          </div>`;
+        list.insertBefore(el, list.firstChild);
+        switchPanel('history');
+      }, 900);
+    }, 2000);
+  }
+
+  // ─── 悬浮条拖拽 ───
+  (function () {
+    const el = document.getElementById('overlayEl');
+    if (!el) return;
+    let ox = 0, oy = 0, dragging = false;
+    el.addEventListener('mousedown', e => {
+      if (e.target.classList.contains('close-x')) return;
+      dragging = true;
+      ox = e.clientX - el.getBoundingClientRect().left;
+      oy = e.clientY - el.getBoundingClientRect().top;
+      el.style.position = 'fixed';
+      el.style.margin = '0';
+      el.style.zIndex = 9999;
+      document.body.style.userSelect = 'none';
+    });
+    document.addEventListener('mousemove', e => {
+      if (!dragging) return;
+      el.style.left = (e.clientX - ox) + 'px';
+      el.style.top  = (e.clientY - oy) + 'px';
+    });
+    document.addEventListener('mouseup', () => {
+      dragging = false;
+      document.body.style.userSelect = '';
+    });
+  })();
+
+  // ─── 录音计时 ───
+  let sec = 0;
+  setInterval(() => {
+    const t = document.getElementById('overlayTime');
+    if (t) { sec += 0.1; t.textContent = sec.toFixed(1) + 's'; }
+  }, 100);
+
+  // ─── 应用目录数据 ───
+  const APP_CATALOG = [
+    { cat: '💬 聊天 / 通讯', apps: [
+      { icon: '💬', name: '微信',       proc: 'wechat'    },
+      { icon: '🔵', name: '企业微信',   proc: 'wxwork'    },
+      { icon: '📎', name: '钉钉',       proc: 'dingtalk'  },
+      { icon: '🪁', name: '飞书',       proc: 'lark'      },
+      { icon: '💼', name: 'Slack',      proc: 'slack'     },
+      { icon: '✈️', name: 'Telegram',   proc: 'telegram'  },
+      { icon: '🎮', name: 'Discord',    proc: 'discord'   },
+    ]},
+    { cat: '💻 代码编辑器', apps: [
+      { icon: '🔷', name: 'VS Code',    proc: 'code'      },
+      { icon: '🟣', name: 'Cursor',     proc: 'cursor'    },
+      { icon: '🌈', name: 'PyCharm',    proc: 'pycharm'   },
+      { icon: '☕', name: 'IntelliJ',   proc: 'idea'      },
+      { icon: '🦀', name: 'Windsurf',   proc: 'windsurf'  },
+    ]},
+    { cat: '🌏 浏览器', apps: [
+      { icon: '🌐', name: 'Chrome',     proc: 'chrome'    },
+      { icon: '🌀', name: 'Edge',       proc: 'msedge'    },
+      { icon: '🦊', name: 'Firefox',    proc: 'firefox'   },
+    ]},
+    { cat: '📄 文档 / 写作', apps: [
+      { icon: '📘', name: 'Word',       proc: 'winword'   },
+      { icon: '📗', name: 'WPS',        proc: 'wps'       },
+      { icon: '⬛', name: 'Notion',     proc: 'notion'    },
+      { icon: '💎', name: 'Obsidian',   proc: 'obsidian'  },
+      { icon: '🐻', name: 'Typora',     proc: 'typora'    },
+      { icon: '📝', name: '记事本',     proc: 'notepad'   },
+    ]},
+    { cat: '📧 邮件', apps: [
+      { icon: '📨', name: 'Outlook',    proc: 'outlook'   },
+      { icon: '🦅', name: 'Thunderbird',proc: 'thunderbird'},
+      { icon: '📮', name: 'Foxmail',    proc: 'foxmail'   },
+    ]},
+    { cat: '🎬 其他', apps: [
+      { icon: '📊', name: 'Excel',      proc: 'excel'     },
+      { icon: '📊', name: 'PowerPoint', proc: 'powerpnt'  },
+      { icon: '💬', name: 'Terminal',   proc: 'wt'        },
+    ]},
+  ];
+
+  let selectedApps = new Set(); // proc strings
+  let pickerOpen = false;
+
+  function buildAppPicker() {
+    const body = document.getElementById('appPickerBody');
+    body.innerHTML = '';
+    APP_CATALOG.forEach(group => {
+      const label = document.createElement('div');
+      label.className = 'app-cat-label';
+      label.textContent = group.cat;
+      body.appendChild(label);
+      group.apps.forEach(app => {
+        const row = document.createElement('div');
+        row.className = 'app-option' + (selectedApps.has(app.proc) ? ' selected' : '');
+        row.dataset.proc = app.proc;
+        row.dataset.name = app.name.toLowerCase();
+        row.innerHTML = `
+          <span class="app-opt-icon">${app.icon}</span>
+          <span class="app-opt-name">${app.name}<span class="app-opt-proc"> · ${app.proc}</span></span>
+          <span class="app-opt-check">✓</span>`;
+        row.addEventListener('click', e => { e.stopPropagation(); toggleApp(app); });
+        body.appendChild(row);
+      });
+    });
+  }
+
+  function toggleApp(app) {
+    if (selectedApps.has(app.proc)) selectedApps.delete(app.proc);
+    else selectedApps.add(app.proc);
+    renderChips();
+    buildAppPicker();
+  }
+
+  function renderChips() {
+    const inner = document.getElementById('appChipsInner');
+    const ph    = document.getElementById('appChipsPlaceholder');
+    inner.innerHTML = '';
+    selectedApps.forEach(proc => {
+      const all = APP_CATALOG.flatMap(g => g.apps);
+      const app = all.find(a => a.proc === proc);
+      if (!app) return;
+      const chip = document.createElement('span');
+      chip.className = 'app-chip';
+      chip.innerHTML = `<span class="chip-icon">${app.icon}</span>${app.name}<button class="chip-remove" onclick="event.stopPropagation();removeApp('${proc}')">✕</button>`;
+      inner.appendChild(chip);
+    });
+    ph.style.display = selectedApps.size ? 'none' : '';
+  }
+
+  function removeApp(proc) {
+    selectedApps.delete(proc);
+    renderChips();
+    buildAppPicker();
+  }
+
+  function toggleAppPicker() {
+    pickerOpen = !pickerOpen;
+    const box = document.getElementById('appChipsBox');
+    const dd  = document.getElementById('appPickerDropdown');
+    box.classList.toggle('open', pickerOpen);
+    dd.classList.toggle('open',  pickerOpen);
+    if (pickerOpen) {
+      buildAppPicker();
+      document.getElementById('appPickerSearch').value = '';
+      filterApps('');
+      setTimeout(() => document.getElementById('appPickerSearch').focus(), 50);
+    }
+  }
+
+  function filterApps(q) {
+    q = q.toLowerCase().trim();
+    document.querySelectorAll('#appPickerBody .app-option').forEach(el => {
+      const match = !q || el.dataset.name.includes(q) || el.dataset.proc.includes(q);
+      el.classList.toggle('hidden', !match);
+    });
+    // 隐藏空分类 label
+    document.querySelectorAll('#appPickerBody .app-cat-label').forEach(label => {
+      let sib = label.nextElementSibling;
+      let allHidden = true;
+      while (sib && !sib.classList.contains('app-cat-label')) {
+        if (!sib.classList.contains('hidden')) allHidden = false;
+        sib = sib.nextElementSibling;
+      }
+      label.style.display = allHidden ? 'none' : '';
+    });
+  }
+
+  // 点击外部关闭选择器
+  document.addEventListener('click', e => {
+    if (pickerOpen && !e.target.closest('#appChipsBox') && !e.target.closest('#appPickerDropdown')) {
+      pickerOpen = false;
+      document.getElementById('appChipsBox').classList.remove('open');
+      document.getElementById('appPickerDropdown').classList.remove('open');
+    }
+  });
+
+  // openPromptModal 时同步已选应用
+  const _origOpenModal = openPromptModal;
+  openPromptModal = function(id) {
+    _origOpenModal(id);
+    selectedApps = new Set();
+    if (id) {
+      const r = rules.find(x => x.id === id);
+      if (r && !r.isDefault && r.apps) {
+        r.apps.split(',').map(s => s.trim()).filter(Boolean).forEach(p => selectedApps.add(p));
+      }
+    }
+    renderChips();
+    if (document.getElementById('appPickerDropdown').classList.contains('open')) {
+      pickerOpen = false;
+      document.getElementById('appChipsBox').classList.remove('open');
+      document.getElementById('appPickerDropdown').classList.remove('open');
+    }
+  };
+
+  // saveRule 时读取已选应用
+  const _origSave = saveRule;
+  saveRule = function() {
+    // 临时把 mApps 设成 proc 列表供原函数读取
+    document.getElementById('mApps').value = [...selectedApps].join(', ');
+    _origSave();
+  };
+
+  // ─── Prompt 规则数据 ───
+  const DEFAULT_RULES = [
+    {
+      id: 1,
+      icon: '🌐',
+      name: '默认',
+      apps: '所有未匹配的应用',
+      isDefault: true,
+      prompt: '你是语音转文字后处理助手。请修正以下转录文本的错别字和标点符号，保留原意，不增减内容，直接输出修正后的文字：\n\n{text}',
+    },
+    {
+      id: 2,
+      icon: '💬',
+      name: '聊天 / 即时通讯',
+      apps: 'wechat, dingtalk, lark, slack, telegram',
+      isDefault: false,
+      prompt: '修正以下聊天消息的错别字，保持口语化风格和语气词，不要改成书面语，直接输出：\n\n{text}',
+    },
+    {
+      id: 3,
+      icon: '💻',
+      name: '代码编辑器',
+      apps: 'code, cursor, idea, pycharm, webstorm',
+      isDefault: false,
+      prompt: '修正以下技术描述的错别字，保留所有英文专业术语、变量名、路径原样不变，直接输出：\n\n{text}',
+    },
+    {
+      id: 4,
+      icon: '📧',
+      name: '邮件客户端',
+      apps: 'outlook, thunderbird, foxmail',
+      isDefault: false,
+      prompt: '将以下语音转录的邮件内容修正为正式书面语，修正错别字和标点，保持礼貌专业的语气，直接输出：\n\n{text}',
+    },
+    {
+      id: 5,
+      icon: '📄',
+      name: '文档 / 写作',
+      apps: 'word, wps, notion, obsidian, typora',
+      isDefault: false,
+      prompt: '修正以下文档内容的错别字和标点，调整语句使其更流畅自然，保留原意，直接输出：\n\n{text}',
+    },
+    {
+      id: 6,
+      icon: '🌏',
+      name: '浏览器',
+      apps: 'chrome, edge, firefox, safari',
+      isDefault: false,
+      prompt: '修正以下转录文字的错别字和标点，保持原意，直接输出：\n\n{text}',
+    },
+  ];
+
+  let rules = JSON.parse(JSON.stringify(DEFAULT_RULES));
+  let editingId = null;
+
+  function renderRules() {
+    const list = document.getElementById('promptRuleList');
+    list.innerHTML = '';
+    rules.forEach(r => {
+      const card = document.createElement('div');
+      card.className = 'prompt-rule-card' + (r.isDefault ? ' is-default' : '');
+      card.innerHTML = `
+        <div class="rule-icon">${r.icon}</div>
+        <div class="rule-body">
+          <div class="rule-name">
+            ${r.name}
+            ${r.isDefault ? '<span class="rule-default-badge">默认兜底</span>' : ''}
+          </div>
+          <div class="rule-apps">匹配：${r.apps}</div>
+          <div class="rule-preview">${r.prompt.replace('{text}', '…').replace(/\n/g, ' ')}</div>
+        </div>
+        <div class="rule-actions">
+          <button class="icon-btn" onclick="openPromptModal(${r.id})">编辑</button>
+          ${r.isDefault ? '' : `<button class="icon-btn danger" onclick="deleteRule(${r.id})">删除</button>`}
+        </div>`;
+      list.appendChild(card);
+    });
+  }
+
+  function openPromptModal(id) {
+    editingId = id || null;
+    const modal = document.getElementById('promptModal');
+    if (id) {
+      const r = rules.find(x => x.id === id);
+      document.getElementById('mIcon').value   = r.icon;
+      document.getElementById('mName').value   = r.name;
+      document.getElementById('mApps').value   = r.apps;
+      document.getElementById('mPrompt').value = r.prompt;
+      document.getElementById('mAppsRow').style.display = r.isDefault ? 'none' : '';
+      document.getElementById('modalTitle').textContent = '编辑 Prompt 规则';
+    } else {
+      document.getElementById('mIcon').value   = '📝';
+      document.getElementById('mName').value   = '';
+      document.getElementById('mApps').value   = '';
+      document.getElementById('mPrompt').value = '修正以下转录文字的错别字和标点，直接输出：\n\n{text}';
+      document.getElementById('mAppsRow').style.display = '';
+      document.getElementById('modalTitle').textContent = '添加 Prompt 规则';
+    }
+    modal.classList.add('open');
+    document.getElementById('mName').focus();
+  }
+
+  function closeModal() {
+    document.getElementById('promptModal').classList.remove('open');
+  }
+
+  function saveRule() {
+    const icon   = document.getElementById('mIcon').value.trim()   || '📝';
+    const name   = document.getElementById('mName').value.trim();
+    const apps   = document.getElementById('mApps').value.trim();
+    const prompt = document.getElementById('mPrompt').value.trim();
+    if (!name || !prompt) { alert('名称和 Prompt 不能为空'); return; }
+
+    if (editingId) {
+      const r = rules.find(x => x.id === editingId);
+      r.icon = icon; r.name = name; r.prompt = prompt;
+      if (!r.isDefault) r.apps = apps;
+    } else {
+      rules.push({ id: Date.now(), icon, name, apps, isDefault: false, prompt });
+    }
+    renderRules();
+    closeModal();
+  }
+
+  function deleteRule(id) {
+    if (!confirm('确认删除这条规则？')) return;
+    rules = rules.filter(x => x.id !== id);
+    renderRules();
+  }
+
+  // 点击遮罩关闭
+  document.getElementById('promptModal').addEventListener('click', e => {
+    if (e.target === e.currentTarget) closeModal();
+  });
+
+  // 初始渲染
+  renderRules();
+</script>
+</body>
+</html>

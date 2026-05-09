@@ -1,0 +1,36 @@
+hotkey: alt+caps_lock
+hotkey_mode: toggle          # toggle / ptt / hybrid
+hybrid_threshold_ms: 500
+model_size: large-v3-turbo
+device: cuda                 # cuda / cpu
+compute_type: int8_float16
+language: zh
+beam_size: 3
+vad_filter: true
+rms_threshold: 0.01
+llm_enabled: true
+llm_base_url: https://your-llm-provider.com/v1
+llm_api_key: YOUR_API_KEY_HERE
+llm_model: your-model-name
+llm_timeout_s: 10
+llm_max_context_tokens: 8192
+llm_profiles:
+- name: MyProfile
+  base_url: https://your-llm-provider.com/v1
+  api_key: YOUR_API_KEY_HERE
+  model: your-model-name
+llm_active_profile: MyProfile
+asr_confidence_threshold: -0.15
+dictionary_learning: true
+dictionary_min_freq: 2
+output_mode: clipboard
+sample_rate: 16000
+input_device: null
+overlay_enabled: true
+speech_bubble_enabled: true
+float_btn_enabled: true
+float_btn_x: 100
+float_btn_y: 100
+float_btn_image: null        # 可选：填入本地 PNG/GIF 路径
+float_btn_image_rec: null
+float_btn_images: []

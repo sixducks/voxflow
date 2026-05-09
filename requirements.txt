@@ -1,0 +1,18 @@
+# Install PyTorch separately first (CUDA 12.1 wheels work with CUDA 13.x drivers):
+# pip install torch --index-url https://download.pytorch.org/whl/cu121
+
+faster-whisper
+sounddevice
+numpy
+keyboard
+pyperclip
+pystray
+Pillow
+PyYAML
+pywin32
+jieba
+pypinyin
+psutil
+customtkinter
+openai
+httpx

@@ -1,0 +1,33 @@
+# 配置文件（含 API Key）
+config.yaml
+
+# 用户数据
+data/history.json
+data/dictionary.json
+data/reports/
+data/stats/
+
+# 日志
+*.log
+.show_signal
+
+# Python 环境
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# 构建产物
+packaging/dist/
+packaging/build/
+dist/
+build/
+
+# 开发环境
+.claude/
+.idea/
+.vscode/
+
+# OS 文件
+.DS_Store
+Thumbs.db
