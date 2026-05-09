@@ -13,10 +13,6 @@
   <img src="https://img.shields.io/badge/license-MIT-green" />
 </p>
 
-<p align="center">
-  <a href="https://aivar216.github.io/voxflow/demo.html"><b>🖥 在线交互演示 →</b></a>
-</p>
-
 ---
 
 <p align="center">
