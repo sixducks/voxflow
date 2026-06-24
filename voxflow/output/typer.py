@@ -9,7 +9,7 @@ import keyboard
 import pyperclip
 
 if TYPE_CHECKING:
-    from ..llm.context import AppContext
+    from .context import AppContext
 
 log = logging.getLogger(__name__)
 

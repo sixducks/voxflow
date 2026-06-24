@@ -15,11 +15,14 @@ RECORD_STOP  = "RECORD_STOP"
 # ── Windows API 常量 ──────────────────────────────────────────────────────────
 WM_HOTKEY    = 0x0312
 WM_QUIT      = 0x0012
+WM_CANCELMODE = 0x001F  # 取消菜单/拖拽等 modal 状态
 MOD_ALT      = 0x0001
 MOD_CTRL     = 0x0002
 MOD_SHIFT    = 0x0004
 MOD_WIN      = 0x0008
 MOD_NOREPEAT = 0x4000   # 防止长按时连续触发
+KEYEVENTF_KEYUP = 0x0002
+VK_ESCAPE    = 0x1B
 
 _HOTKEY_ID   = 1001     # 任意整数，作为此热键的 ID
 
@@ -54,6 +57,51 @@ _VK_MAP: dict[str, int] = {
     "num_multiply": 0x6A, "num_add": 0x6B,
     "num_subtract": 0x6D, "num_decimal": 0x6E, "num_divide": 0x6F,
 }
+
+
+class _GUITHREADINFO(ctypes.Structure):
+    """GetGUIThreadInfo 所需的最小结构体（只关注 hwndMenuOwner）。"""
+    _fields_ = [
+        ("cbSize",        ctypes.c_ulong),
+        ("flags",         ctypes.c_ulong),
+        ("hwndActive",    ctypes.c_void_p),
+        ("hwndFocus",     ctypes.c_void_p),
+        ("hwndCapture",   ctypes.c_void_p),
+        ("hwndMenuOwner", ctypes.c_void_p),
+        ("hwndMoveSize",  ctypes.c_void_p),
+        ("hwndCaret",     ctypes.c_void_p),
+        ("rcCaret",       ctypes.c_long * 4),
+    ]
+
+
+def _dismiss_alt_menu(user32) -> None:
+    """
+    消除浏览器因 Alt 键按下产生的"菜单栏待激活"状态。
+
+    RegisterHotKey 拦截 Alt+key 组合时，浏览器仍先收到 Alt 的
+    WM_SYSKEYDOWN，进入"Alt-menu-armed"状态。Alt 松开后浏览器若
+    判断无菜单项被选中，会把焦点移至菜单栏（Chrome/Edge 表现为弹出
+    右上角三点菜单）。本函数在热键触发后立即：
+    1. 若检测到原生 Win32 菜单已打开（hwndMenuOwner 非零），注入
+       合成 VK_ESCAPE 关闭它；
+    2. 向前台窗口发送 WM_CANCELMODE，取消任何 modal / armed 状态。
+    """
+    try:
+        fg_hwnd = user32.GetForegroundWindow()
+        if not fg_hwnd:
+            return
+
+        fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None)
+        gti = _GUITHREADINFO(cbSize=ctypes.sizeof(_GUITHREADINFO))
+        if user32.GetGUIThreadInfo(fg_tid, ctypes.byref(gti)) and gti.hwndMenuOwner:
+            # 有菜单打开，注入 Escape 关闭
+            user32.keybd_event(VK_ESCAPE, 0, 0, 0)
+            user32.keybd_event(VK_ESCAPE, 0, KEYEVENTF_KEYUP, 0)
+
+        # 无论菜单是否打开，都取消 Alt-armed 状态
+        user32.PostMessageW(fg_hwnd, WM_CANCELMODE, 0, 0)
+    except Exception:
+        pass
 
 
 def _parse(hotkey_str: str) -> tuple[int, int]:
@@ -203,6 +251,8 @@ class HotkeyListener:
             if ret == 0 or ret == -1:
                 break
             if msg.message == WM_HOTKEY and msg.wParam == _HOTKEY_ID:
+                if mods & MOD_ALT:
+                    _dismiss_alt_menu(user32)
                 self._on_press()
                 if self._mode in ("ptt", "hybrid"):
                     threading.Thread(

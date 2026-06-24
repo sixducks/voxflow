@@ -1,36 +1,17 @@
-hotkey: alt+caps_lock
+hotkey: f8                   # 建议用单个功能键（无 Alt），避免浏览器内 Alt 触发菜单导致失焦
 hotkey_mode: toggle          # toggle / ptt / hybrid
 hybrid_threshold_ms: 500
-model_size: large-v3-turbo
-device: cuda                 # cuda / cpu
-compute_type: int8_float16
-language: zh
-beam_size: 3
-vad_filter: true
-rms_threshold: 0.01
-llm_enabled: true
-llm_base_url: https://your-llm-provider.com/v1
-llm_api_key: YOUR_API_KEY_HERE
-llm_model: your-model-name
-llm_timeout_s: 10
-llm_max_context_tokens: 8192
-llm_profiles:
-- name: MyProfile
-  base_url: https://your-llm-provider.com/v1
-  api_key: YOUR_API_KEY_HERE
-  model: your-model-name
-llm_active_profile: MyProfile
-asr_confidence_threshold: -0.15
-dictionary_learning: true
-dictionary_min_freq: 2
-output_mode: clipboard
+model_size: sensevoice-small # SenseVoice-Small（需 pip install funasr torchaudio）
+device: cuda                 # cuda / cpu（CUDA 加载失败自动降级 CPU）
+language: null               # null = 自动判别；zh / en
+output_mode: clipboard       # clipboard / keystrokes
 sample_rate: 16000
 input_device: null
 overlay_enabled: true
 speech_bubble_enabled: true
-float_btn_enabled: true
-float_btn_x: 100
-float_btn_y: 100
+float_btn_enabled: false
+float_btn_x: -1
+float_btn_y: -1
 float_btn_image: null        # 可选：填入本地 PNG/GIF 路径
 float_btn_image_rec: null
 float_btn_images: []

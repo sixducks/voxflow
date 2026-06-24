@@ -8,13 +8,12 @@ import time
 from typing import Optional
 
 from .audio.capture import AudioCapture
-from .asr.engine import ASREngine
+from .asr import create_asr_engine
 from .config import load_config, save_config
 from .hotkey.listener import HotkeyListener, RECORD_START, RECORD_STOP
-from .llm.context import get_active_context, get_context_for_hwnd
-from .llm.dictionary import learn_from_diff
-from .llm.polisher import LLMPolisher
+from .output.context import get_active_context, get_context_for_hwnd
 from .output.typer import TextTyper
+from .text.postprocess import TextPostProcessor
 from .tray.icon import TrayIcon
 from .ui.app import VoxFlowApp
 from .ui.fallback_card import FallbackCard
@@ -41,8 +40,8 @@ def main() -> None:
 
     # ── 组件初始化 ────────────────────────────────────────────────────────
     capture  = AudioCapture(config)
-    asr      = ASREngine(config)
-    polisher = LLMPolisher(config)
+    asr      = create_asr_engine(config)
+    postproc = TextPostProcessor(config)
     fallback = FallbackCard()
     typer    = TextTyper(config, fallback_callback=fallback.show)
     overlay  = RecordingOverlay()
@@ -97,16 +96,14 @@ def main() -> None:
 
     app = VoxFlowApp(
         config,
-        on_llm_change=lambda cfg: polisher.reload_client(cfg),
         on_hotkey_change=lambda cfg: _hotkey_holder[0].update_hotkey(
             cfg.hotkey, cfg.hotkey_mode
         ),
-        on_prompt_change=lambda: polisher.reload_prompts(),
         on_record_toggle=_toggle_recording_from_ui,
         on_float_btn_change=_on_float_btn_change,
     )
     fallback.set_tk_root(app)
-    app.set_polisher(polisher)
+    app.set_postproc(postproc)
 
     # 模型就绪后更新 UI
     def _wait_ready():
@@ -232,8 +229,12 @@ def main() -> None:
                 log.exception("事件处理异常")
 
     def _process(audio, ctx, from_ui: bool = False):
-        # 块 A：ASR + LLM（失败则无法继续，直接返回）
+        # 块 A：ASR + 文本后处理（失败则无法继续，直接返回）
         try:
+            # 模型尚未加载完成时，首次转录会阻塞等待加载（SenseVoice 冷启动约 8s）。
+            # 用专门提示区分"一次性加载"与"逐句转录慢"，避免把启动加载误当成转录慢。
+            if not asr.is_ready:
+                app.set_status("模型首次加载中，请稍候…", "#ff9500")
             t0 = time.perf_counter()
             raw = asr.transcribe(audio)
             asr_ms = int((time.perf_counter() - t0) * 1000)
@@ -243,14 +244,11 @@ def main() -> None:
                 tray.set_state("idle")
                 return
 
-            polished, llm_diag = polisher.polish_with_diag(raw, ctx, asr_logprob=asr.last_logprob)
-            log.info("[process] LLM: %r", polished[:60])
-
-            if config.dictionary_learning and polished != raw:
-                learn_from_diff(raw, polished, config.dictionary_min_freq)
+            polished = postproc.process(raw, ctx)
+            log.info("[process] 后处理: %r", polished[:60])
 
         except Exception:
-            log.exception("_process ASR/LLM 异常")
+            log.exception("_process ASR/后处理异常")
             app.set_status("处理失败，请重试", "#ff3b30")
             tray.set_state("idle", "VoxFlow — 就绪")
             return
@@ -280,7 +278,7 @@ def main() -> None:
         log.info("[process] 写入历史")
         ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         app_name = ctx.app_name if ctx else "unknown"
-        diag = {"asr_ms": asr_ms, **llm_diag}
+        diag = {"asr_ms": asr_ms}
         app.add_history(polished, app_name, ts, raw, diag)
 
         # 块 D：今日说话统计

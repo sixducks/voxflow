@@ -1,0 +1,20 @@
+# VoxFlow 按 app 的确定性后处理规则（无 LLM）。
+# 按顺序匹配当前前台 app 的进程名，命中第一条即停；"default" 兜底，放最后。
+# apps:         逗号分隔的进程名关键词（不区分大小写）。
+# punct:        zh   = 把 ASCII 标点转成中文标点（中文聊天/写作场景）
+#               keep = 保留模型原始标点不转换（代码/英文/混输场景）
+# strip_period: true = 去掉句号（微信等聊天风，仅 punct=zh 时生效）
+
+rules:
+- name: 聊天 / 即时通讯
+  apps: weixin, xiezuo
+  punct: zh
+  strip_period: true
+- name: 代码 / 编辑器
+  apps: claude, code, studio, devenv, pycharm, idea
+  punct: keep
+  strip_period: false
+- name: 默认
+  apps: default
+  punct: zh
+  strip_period: false
