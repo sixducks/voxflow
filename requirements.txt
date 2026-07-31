@@ -20,3 +20,4 @@ PyYAML
 pywin32
 psutil
 customtkinter
+imageio-ffmpeg

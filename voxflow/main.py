@@ -11,6 +11,7 @@ from .audio.capture import AudioCapture
 from .asr import create_asr_engine
 from .config import load_config, save_config
 from .hotkey.listener import HotkeyListener, RECORD_START, RECORD_STOP
+from .meeting import MeetingService
 from .output.context import get_active_context, get_context_for_hwnd
 from .output.typer import TextTyper
 from .text.postprocess import TextPostProcessor
@@ -46,6 +47,7 @@ def main() -> None:
     typer    = TextTyper(config, fallback_callback=fallback.show)
     overlay  = RecordingOverlay()
     bubble   = SpeechBubble()
+    meetings = MeetingService(config)
 
     def _on_float_btn_moved(x: int, y: int) -> None:
         config.float_btn_x = x
@@ -101,6 +103,7 @@ def main() -> None:
         ),
         on_record_toggle=_toggle_recording_from_ui,
         on_float_btn_change=_on_float_btn_change,
+        meeting_service=meetings,
     )
     fallback.set_tk_root(app)
     app.set_postproc(postproc)
@@ -120,6 +123,7 @@ def main() -> None:
 
     def _quit():
         capture.close()
+        meetings.stop_playback()
         hotkey.stop()
         tray.stop()
         app.schedule(app.destroy)

@@ -13,6 +13,7 @@ import customtkinter as ctk
 from ..config import VoxFlowConfig, save_config
 from ..text import postprocess as _pp
 from ..stats import today as _stats_today, fmt_duration as _stats_fmt
+from .meeting_panel import MeetingPanel
 
 # 历史记录持久化路径（最多保留 200 条）
 _HISTORY_PATH = Path(__file__).parent.parent.parent / "data" / "history.json"
@@ -79,6 +80,7 @@ class _S:
     NAV_DICT      = "查找替换"
     NAV_GENERAL   = "基础设置"
     NAV_MODEL     = "语音模型"
+    NAV_MEETING   = "会议转写"
     # 节标题
     SEC_RECORD    = "录音"
     SEC_WHISPER   = "语音模型"
@@ -135,10 +137,11 @@ class _S:
 
 # ── 导航项 ────────────────────────────────────────────────────────────────────
 _NAV_ITEMS = [
+    ("meeting", _S.NAV_MEETING),
+    ("history", _S.NAV_HISTORY),
     ("general", _S.NAV_GENERAL),
     ("model",   _S.NAV_MODEL),
     ("dict",    _S.NAV_DICT),
-    ("history", _S.NAV_HISTORY),
 ]
 
 
@@ -148,7 +151,8 @@ class VoxFlowApp(ctk.CTk):
     def __init__(self, config: VoxFlowConfig,
                  on_hotkey_change=None,
                  on_record_toggle=None,
-                 on_float_btn_change=None) -> None:
+                 on_float_btn_change=None,
+                 meeting_service=None) -> None:
         super().__init__()
 
         global F_UI, F_MONO
@@ -158,6 +162,7 @@ class VoxFlowApp(ctk.CTk):
         self._on_hotkey_change    = on_hotkey_change
         self._on_record_toggle    = on_record_toggle
         self._on_float_btn_change = on_float_btn_change
+        self._meeting_service       = meeting_service
         self._postproc              = None
         self._history: list[dict]   = self._load_history()
         self._current_panel         = "history"
@@ -274,7 +279,7 @@ class VoxFlowApp(ctk.CTk):
         self._nav_buttons: dict[str, ctk.CTkButton] = {}
         for key, label in _NAV_ITEMS:
             # 配置区与内容区之间插入分隔线
-            if key == "dict":
+            if key == "general":
                 ctk.CTkFrame(sidebar, fg_color=C_BORDER, height=1,
                              corner_radius=0).pack(fill="x", padx=8, pady=3)
             btn = ctk.CTkButton(
@@ -298,6 +303,7 @@ class VoxFlowApp(ctk.CTk):
 
         self._panels: dict[str, ctk.CTkFrame] = {}
         self._panel_builders: dict[str, callable] = {
+            "meeting": self._build_meeting_panel,
             "history": self._build_history_panel,
             "general": self._build_general_panel,
             "model":   self._build_model_panel,
@@ -328,6 +334,16 @@ class VoxFlowApp(ctk.CTk):
             else:
                 btn.configure(fg_color="transparent", text_color=C_TEXT2,
                                hover_color=C_SURFACE2)
+
+    def _build_meeting_panel(self) -> ctk.CTkFrame:
+        self._meeting_panel_view = MeetingPanel(
+            self._panel_frame,
+            host=self,
+            service=self._meeting_service,
+            ui_font=F_UI,
+            mono_font=F_MONO,
+        )
+        return self._meeting_panel_view
 
     # ── 历史记录面板 ─────────────────────────────────────────────────────
 

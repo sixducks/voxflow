@@ -17,6 +17,7 @@ ct2_datas,   ct2_bins,   ct2_hiddens   = collect_all('ctranslate2')
 fw_datas,    fw_bins,    fw_hiddens    = collect_all('faster_whisper')
 ctk_datas,   ctk_bins,   ctk_hiddens   = collect_all('customtkinter')
 jieba_datas, jieba_bins, jieba_hiddens = collect_all('jieba')
+iio_datas,   iio_bins,   iio_hiddens   = collect_all('imageio_ffmpeg')
 # sounddevice is a single-file module -- collect_all does not apply to it
 
 # ── NVIDIA CUDA DLLs（来自 nvidia-cublas-cu12 等包）──────────────────────────
@@ -34,17 +35,17 @@ a = Analysis(
     [os.path.join(_ROOT, 'run.py')],
     pathex=[_ROOT],
     binaries=(
-        ct2_bins + fw_bins + ctk_bins + jieba_bins + _nvidia_bins
+        ct2_bins + fw_bins + ctk_bins + jieba_bins + iio_bins + _nvidia_bins
     ),
     datas=(
-        ct2_datas + fw_datas + ctk_datas + jieba_datas
+        ct2_datas + fw_datas + ctk_datas + jieba_datas + iio_datas
         + [
             (os.path.join(_ROOT, 'assets'),  'assets'),
             (os.path.join(_ROOT, 'prompts'), 'prompts'),
         ]
     ),
     hiddenimports=(
-        ct2_hiddens + fw_hiddens + ctk_hiddens + jieba_hiddens
+        ct2_hiddens + fw_hiddens + ctk_hiddens + jieba_hiddens + iio_hiddens
         + [
             'sounddevice', '_sounddevice',
             'win32api', 'win32con', 'win32gui', 'win32process',

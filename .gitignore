@@ -6,6 +6,7 @@ data/history.json
 data/dictionary.json
 data/reports/
 data/stats/
+data/meetings/
 
 # 日志
 *.log
