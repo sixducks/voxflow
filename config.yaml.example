@@ -1,5 +1,6 @@
 hotkey: f8                   # 建议用单个功能键（无 Alt），避免浏览器内 Alt 触发菜单导致失焦
 hotkey_mode: toggle          # toggle / ptt / hybrid
+repaste_hotkey: ctrl+shift+f8  # 粘贴最近一条听写，设为 "" 可停用
 hybrid_threshold_ms: 500
 model_size: sensevoice-small # SenseVoice-Small（需 pip install funasr torchaudio）
 device: cuda                 # cuda / cpu（CUDA 加载失败自动降级 CPU）

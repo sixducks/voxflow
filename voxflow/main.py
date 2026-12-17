@@ -5,12 +5,12 @@ import logging
 import queue
 import threading
 import time
-from typing import Optional
 
 from .audio.capture import AudioCapture
 from .asr import create_asr_engine
+from .asr.common import transcribe_recording
 from .config import load_config, save_config
-from .hotkey.listener import HotkeyListener, RECORD_START, RECORD_STOP
+from .hotkey.listener import HotkeyListener, InputEvent
 from .meeting import MeetingService
 from .output.context import get_active_context, get_context_for_hwnd
 from .output.typer import TextTyper
@@ -21,7 +21,7 @@ from .ui.fallback_card import FallbackCard
 from .ui.float_btn import FloatingButton
 from .ui.overlay import RecordingOverlay
 from .ui.speech_bubble import SpeechBubble
-from .stats import add_session as _stats_add, today as _stats_today, fmt_duration as _stats_fmt
+from .stats import add_session as _stats_add
 
 logging.basicConfig(
     level=logging.INFO,
@@ -34,17 +34,14 @@ log = logging.getLogger(__name__)
 def main() -> None:
     config = load_config()
 
-    event_q: queue.Queue[str] = queue.Queue()
-    _ctx_holder: list     = [None]   # 录音开始时快照的 AppContext
-    _ui_triggered: list   = [False]  # True = 由 UI 按钮触发，输出策略不同
-    _float_triggered: list = [False] # True = 由悬浮按钮触发，需用预先记录的 hwnd
+    event_q: queue.Queue[InputEvent] = queue.Queue()
+    output_q = queue.Queue()  # 长短句按停录顺序输出，不阻塞下一次录音
 
     # ── 组件初始化 ────────────────────────────────────────────────────────
     capture  = AudioCapture(config)
     asr      = create_asr_engine(config)
     postproc = TextPostProcessor(config)
     fallback = FallbackCard()
-    typer    = TextTyper(config, fallback_callback=fallback.show)
     overlay  = RecordingOverlay()
     bubble   = SpeechBubble()
     meetings = MeetingService(config)
@@ -59,35 +56,10 @@ def main() -> None:
         t.start()
 
     float_btn = FloatingButton(
-        on_click=lambda: _toggle_recording_from_float_btn(),
+        on_click=lambda: event_q.put(InputEvent("toggle", "float", app.last_external_hwnd)),
         on_position_change=_on_float_btn_moved,
         on_built=lambda hwnd: app.register_own_hwnd(hwnd),
     )
-
-    # hotkey 将在下方创建，用 holder 实现回调的延迟绑定
-    _hotkey_holder: list = [None]
-
-    # ── UI 主窗口（CustomTkinter 必须在主线程运行） ───────────────────────
-    def _toggle_recording_from_ui():
-        if capture.is_recording:
-            event_q.put(RECORD_STOP)
-        else:
-            _ui_triggered[0] = True
-            # 点击按钮时 VoxFlow 已成为前台窗口，提前用轮询记录的外部窗口构建 context
-            ext = app.last_external_hwnd
-            _ctx_holder[0] = get_context_for_hwnd(ext) if ext else None
-            event_q.put(RECORD_START)
-
-    def _toggle_recording_from_float_btn():
-        """悬浮按钮触发：点击会激活 Tk 父窗口，需用轮询记录的 last_external_hwnd，
-        与 UI 按钮使用同一机制；但不设 _ui_triggered，输出仍走 typer.output。"""
-        if capture.is_recording:
-            event_q.put(RECORD_STOP)
-        else:
-            _float_triggered[0] = True
-            ext = app.last_external_hwnd
-            _ctx_holder[0] = get_context_for_hwnd(ext) if ext else None
-            event_q.put(RECORD_START)
 
     def _on_float_btn_change(cfg):
         if cfg.float_btn_enabled:
@@ -98,21 +70,21 @@ def main() -> None:
 
     app = VoxFlowApp(
         config,
-        on_hotkey_change=lambda cfg: _hotkey_holder[0].update_hotkey(
-            cfg.hotkey, cfg.hotkey_mode
-        ),
-        on_record_toggle=_toggle_recording_from_ui,
+        on_hotkey_change=lambda cfg: hotkey.update_hotkey(cfg.hotkey, cfg.hotkey_mode),
+        on_record_toggle=lambda: event_q.put(InputEvent("toggle", "ui", app.last_external_hwnd)),
         on_float_btn_change=_on_float_btn_change,
         meeting_service=meetings,
     )
     fallback.set_tk_root(app)
+    typer = TextTyper(config, fallback_callback=fallback.show, clipboard_hwnd=app.winfo_id())
     app.set_postproc(postproc)
 
     # 模型就绪后更新 UI
     def _wait_ready():
         asr.ready.wait()
         app.set_model_status(ready=asr.is_ready)
-        app.set_status("就绪" if asr.is_ready else "模型加载失败", )
+        if not capture.is_recording:
+            app.set_status("就绪" if asr.is_ready else "模型加载失败")
 
     threading.Thread(target=_wait_ready, daemon=True).start()
 
@@ -138,8 +110,7 @@ def main() -> None:
     tray.start()
 
     # ── 快捷键监听 ───────────────────────────────────────────────────────
-    hotkey = HotkeyListener(config, event_q)
-    _hotkey_holder[0] = hotkey   # 填入 holder，激活 on_hotkey_change 回调
+    hotkey = HotkeyListener(config, event_q, on_error=lambda msg: app.set_status(msg, "#ff9500"))
     hotkey.start()
 
     # ── 悬浮录音按钮（按配置决定是否显示）──────────────────────────────────
@@ -169,15 +140,17 @@ def main() -> None:
 
     # ── 事件处理循环（后台线程） ─────────────────────────────────────────
     def _event_loop():
+        started_by = None
+        ctx = None
         while True:
+            event = event_q.get()
             try:
-                event = event_q.get(timeout=0.5)
-            except queue.Empty:
-                continue
+                if event.action == "repaste":
+                    if not capture.is_recording:
+                        output_q.put((_repaste, (get_active_context(),)))
+                    continue
 
-            try:
-                if event == RECORD_START:
-                    # 麦克风未就绪时尝试重新打开（用户开放权限后无需重启）
+                if event.action == "toggle" and not capture.is_recording:
                     if not capture.is_open:
                         try:
                             capture.open()
@@ -185,52 +158,77 @@ def main() -> None:
                             log.error("麦克风重新打开失败: %s", exc)
                             app.set_status("麦克风不可用，请检查 Windows 麦克风权限", "#ff3b30")
                             continue
-
-                    if not _ui_triggered[0] and not _float_triggered[0]:
-                        _ctx_holder[0] = get_active_context()  # 热键触发：实时抓取
-                    # UI/悬浮按钮触发：context 已在触发回调中用 last_external_hwnd 预先设置
+                    # 以开始录音时的入口和目标决定输出，停止按钮不改变它们。
+                    if event.source == "hotkey":
+                        ctx = get_active_context()
+                    else:
+                        ctx = get_context_for_hwnd(event.hwnd) if event.hwnd else None
+                    started_by = event
                     capture.start_recording()
-                    app.set_status("录音中…", "#ff3b30")
-                    if _ui_triggered[0]:          # 只有主窗口按钮触发时才切换按钮外观
-                        app.set_recording(True)
-                    tray.set_state("recording", "VoxFlow — 录音中")
-                    # UI 按钮触发时不弹悬浮条（焦点在 VoxFlow 自身）；overlay_enabled 关闭时同样跳过
-                    if not _ui_triggered[0] and config.overlay_enabled:
-                        app_name = _ctx_holder[0].app_name if _ctx_holder[0] else ""
-                        app.schedule(overlay.show, app_name, capture.get_level)
+                    hotkey.set_recording(True)
+                    app.set_status("录音中，按 Esc 取消", "#ff3b30")
+                    app.set_recording(True)
+                    tray.set_state("recording", "VoxFlow — 录音中，按 Esc 取消")
+                    if event.source != "ui" and config.overlay_enabled:
+                        app.schedule(overlay.show, ctx.app_name if ctx else "", capture.get_level)
                     app.schedule(float_btn.set_recording, True)
                     app.schedule(bubble.dismiss)
+                    continue
 
-                elif event == RECORD_STOP:
-                    audio   = capture.stop_recording()
-                    from_ui = _ui_triggered[0]
-                    _ui_triggered[0] = False    # 重置
-                    _float_triggered[0] = False  # 重置
-                    if from_ui:
-                        app.set_recording(False)
-                    app.schedule(overlay.hide)
-                    app.schedule(float_btn.set_recording, False)
-                    ctx = _ctx_holder[0]
+                if not capture.is_recording or started_by is None:
+                    continue
+                if event.action == "release" and event.press_id != started_by.press_id:
+                    continue  # 这次按下的录音已被取消或由其他按钮结束
 
-                    if audio is None or len(audio) < config.sample_rate * 0.3:
-                        # 太短，跳过
-                        app.set_status("就绪")
-                        tray.set_state("idle", "VoxFlow — 就绪")
-                        continue
+                from_ui = started_by.source == "ui"
+                started_by = None
+                hotkey.set_recording(False)
+                if event.action == "cancel":
+                    capture.cancel_recording()
+                    audio = None
+                else:
+                    audio = capture.stop_recording()
+                app.set_recording(False)
+                app.schedule(overlay.hide)
+                app.schedule(float_btn.set_recording, False)
+                if audio is None or len(audio) < config.sample_rate * 0.3:
+                    app.set_status("已取消录音" if event.action == "cancel" else "就绪")
+                    tray.set_state("idle", "VoxFlow — 就绪")
+                    continue
 
-                    app.set_status("转录中…", "#ff9500")
-                    tray.set_state("processing", "VoxFlow — 处理中")
-
-                    # 在后台线程处理，不阻塞下一次录音
-                    threading.Thread(
-                        target=_process,
-                        args=(audio, ctx),
-                        kwargs={"from_ui": from_ui},
-                        daemon=True,
-                    ).start()
-
+                app.set_status("转录中…", "#ff9500")
+                tray.set_state("processing", "VoxFlow — 处理中")
+                output_q.put((_process, (audio, ctx, from_ui)))
+                del audio
             except Exception:
                 log.exception("事件处理异常")
+
+    def _output_loop():
+        while True:
+            func, args = output_q.get()
+            try:
+                func(*args)
+            except Exception:
+                log.exception("听写输出异常")
+                if not capture.is_recording:
+                    app.set_status("处理失败，请重试", "#ff3b30")
+                    tray.set_state("idle", "VoxFlow — 就绪")
+            finally:
+                output_q.task_done()
+                del args  # 等待下一句时释放长录音
+
+    def _repaste(ctx):
+        text = app.latest_transcript()
+        if not text:
+            app.set_status("暂无可粘贴的听写记录")
+            if config.speech_bubble_enabled:
+                app.schedule(bubble.show, "暂无可粘贴的听写记录")
+            return
+        try:
+            typer.repaste(text, ctx)
+        except Exception:
+            log.exception("重新粘贴失败")
+            fallback.show(text)
 
     def _process(audio, ctx, from_ui: bool = False):
         # 块 A：ASR + 文本后处理（失败则无法继续，直接返回）
@@ -240,21 +238,22 @@ def main() -> None:
             if not asr.is_ready:
                 app.set_status("模型首次加载中，请稍候…", "#ff9500")
             t0 = time.perf_counter()
-            raw = asr.transcribe(audio)
+            raw = transcribe_recording(asr, audio, config.sample_rate)
             asr_ms = int((time.perf_counter() - t0) * 1000)
-            log.info("[process] ASR: %r  (%.1fs)", (raw or "")[:60], len(audio) / config.sample_rate)
+            log.info("听写 %.1fs，识别耗时 %dms", len(audio) / config.sample_rate, asr_ms)
             if not raw:
-                app.set_status("就绪")
-                tray.set_state("idle")
+                if not capture.is_recording:
+                    app.set_status("就绪")
+                    tray.set_state("idle")
                 return
 
             polished = postproc.process(raw, ctx)
-            log.info("[process] 后处理: %r", polished[:60])
 
         except Exception:
             log.exception("_process ASR/后处理异常")
-            app.set_status("处理失败，请重试", "#ff3b30")
-            tray.set_state("idle", "VoxFlow — 就绪")
+            if not capture.is_recording:
+                app.set_status("处理失败，请重试", "#ff3b30")
+                tray.set_state("idle", "VoxFlow — 就绪")
             return
 
         # 块 B：文字输出（失败不影响历史记录）
@@ -289,7 +288,9 @@ def main() -> None:
         st = _stats_add(len(audio) / config.sample_rate)
         app.schedule(app.update_today_stats, st["sessions"], st["total_seconds"])
 
-        # 块 E：说话气泡
+        # 上一条转写结束时，保留新一轮录音的界面状态。
+        if capture.is_recording:
+            return
         if config.speech_bubble_enabled:
             _bx = float_btn._last_x if float_btn._last_x is not None else -1
             _by = float_btn._last_y if float_btn._last_y is not None else -1
@@ -298,6 +299,7 @@ def main() -> None:
         app.set_status("就绪")
         tray.set_state("idle", "VoxFlow — 就绪")
 
+    threading.Thread(target=_output_loop, daemon=True, name="dictation-output").start()
     threading.Thread(target=_event_loop, daemon=True, name="event-loop").start()
 
     # ── Tk 主循环（阻塞直到退出） ─────────────────────────────────────────

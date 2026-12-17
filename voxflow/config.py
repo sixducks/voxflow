@@ -21,6 +21,7 @@ CONFIG_PATH = ROOT / "config.yaml"
 class VoxFlowConfig:
     # Hotkey
     hotkey: str = "f8"
+    repaste_hotkey: str = "ctrl+shift+f8"
     hotkey_mode: str = "toggle"          # ptt / toggle / hybrid
     hybrid_threshold_ms: int = 500
 

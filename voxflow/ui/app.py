@@ -11,6 +11,7 @@ from tkinter import filedialog, messagebox
 import customtkinter as ctk
 
 from ..config import VoxFlowConfig, save_config
+from ..hotkey.listener import shortcut_error
 from ..text import postprocess as _pp
 from ..stats import today as _stats_today, fmt_duration as _stats_fmt
 from .meeting_panel import MeetingPanel
@@ -86,6 +87,7 @@ class _S:
     SEC_WHISPER   = "语音模型"
     # 行标签
     ROW_HOTKEY    = "录音快捷键"
+    ROW_REPASTE   = "粘贴上一条听写"
     ROW_MODE      = "触发模式"
     ROW_DEVICE    = "输入设备"
     ROW_MODEL     = "模型大小"
@@ -165,6 +167,7 @@ class VoxFlowApp(ctk.CTk):
         self._meeting_service       = meeting_service
         self._postproc              = None
         self._history: list[dict]   = self._load_history()
+        self._latest_text = self._history[0]["text"] if self._history else ""
         self._current_panel         = "history"
         self.last_external_hwnd: int = 0   # 最近一次聚焦的外部窗口句柄
 
@@ -440,6 +443,10 @@ class VoxFlowApp(ctk.CTk):
                 log.warning("历史记录保存失败: %s", e)
         threading.Thread(target=_write, daemon=True).start()
 
+    def latest_transcript(self) -> str:
+        """供重贴快捷键读取，避免等待 Tk 完成历史列表的重绘。"""
+        return self._latest_text
+
     def add_history(self, text: str, app: str, timestamp: str,
                     raw: str = "", diag: dict = None) -> None:
         """添加历史记录（可从任意线程调用）。"""
@@ -449,6 +456,7 @@ class VoxFlowApp(ctk.CTk):
             "polished": bool(raw and raw != text),
             "diag": diag or {},
         }
+        self._latest_text = text
         def _():
             self._history.insert(0, entry)
             if len(self._history) > _HISTORY_MAX:
@@ -462,12 +470,15 @@ class VoxFlowApp(ctk.CTk):
             return
         if messagebox.askyesno("清空历史", _S.MSG_CLEAR_HIST, parent=self):
             self._history.clear()
+            self._latest_text = ""
             self._save_history()
             self._refresh_history()
 
     def _delete_history_item(self, idx: int) -> None:
         if 0 <= idx < len(self._history):
             self._history.pop(idx)
+            if idx == 0:
+                self._latest_text = self._history[0]["text"] if self._history else ""
             self._save_history()
             self._refresh_history()
 
@@ -602,21 +613,28 @@ class VoxFlowApp(ctk.CTk):
 
         self._add_section(panel, _S.SEC_RECORD)
 
-        # 快捷键行：显示当前值 + 修改按钮
-        r1 = self._add_row(panel, _S.ROW_HOTKEY)
-        kf = ctk.CTkFrame(r1, fg_color="transparent")
-        kf.pack(side="right", padx=12)
-        self._hotkey_label = ctk.CTkLabel(
-            kf, text=self._config.hotkey.upper(),
-            font=ctk.CTkFont(F_MONO, 11, "bold"),
-            fg_color=C_SURFACE2, corner_radius=5,
-            text_color=C_TEXT2, padx=8, pady=3)
-        self._hotkey_label.pack(side="left", padx=(0, 8))
-        ctk.CTkButton(kf, text=_S.BTN_CHANGE_HK, width=52, height=_CTL_H,
-                      font=ctk.CTkFont(F_UI, 11),
-                      fg_color=C_SURFACE2, text_color=C_TEXT2,
-                      hover_color=C_ACCENT, corner_radius=6,
-                      command=self._change_hotkey).pack(side="left")
+        def shortcut_row(label: str, hint: str, combo: str, repaste: bool = False):
+            row = self._add_row(panel, label, hint, sub_wrap=230)
+            controls = ctk.CTkFrame(row, fg_color="transparent")
+            controls.pack(side="right", padx=12)
+            badge = ctk.CTkLabel(
+                controls, text=combo.upper() if combo else "已停用",
+                font=ctk.CTkFont(F_MONO, 11, "bold"),
+                fg_color=C_SURFACE2, corner_radius=5,
+                text_color=C_TEXT2, padx=8, pady=3)
+            badge.pack(side="left", padx=(0, 8))
+            ctk.CTkButton(controls, text=_S.BTN_CHANGE_HK, width=52, height=_CTL_H,
+                          font=ctk.CTkFont(F_UI, 11),
+                          fg_color=C_SURFACE2, text_color=C_TEXT2,
+                          hover_color=C_ACCENT, corner_radius=6,
+                          command=lambda: self._change_hotkey(repaste)).pack(side="left")
+            return badge
+
+        self._hotkey_label = shortcut_row(
+            _S.ROW_HOTKEY, "录音时按 Esc 可取消本次听写", self._config.hotkey)
+        self._repaste_label = shortcut_row(
+            _S.ROW_REPASTE, "把最近一条历史记录粘贴到光标处",
+            self._config.repaste_hotkey, repaste=True)
 
         r2 = self._add_row(panel, _S.ROW_MODE, _S.SUB_MODE)
         self._mode_menu = ctk.CTkOptionMenu(
@@ -871,10 +889,10 @@ class VoxFlowApp(ctk.CTk):
 
         return panel
 
-    def _change_hotkey(self) -> None:
+    def _change_hotkey(self, repaste: bool = False) -> None:
         """弹出对话框，捕获用户按键组合作为新快捷键。"""
         dialog = ctk.CTkToplevel(self)
-        dialog.title(_S.DLG_HOTKEY)
+        dialog.title("修改粘贴快捷键" if repaste else _S.DLG_HOTKEY)
         dialog.geometry("340x210")
         dialog.resizable(False, False)
         dialog.grab_set()
@@ -914,7 +932,7 @@ class VoxFlowApp(ctk.CTk):
             "control_l": "ctrl",  "control_r": "ctrl",
             "shift_l": "shift",   "shift_r":  "shift",
             "return":  "enter",   "escape":   "esc",
-            "prior":   "page up", "next":     "page down",
+            "prior":   "page_up", "next":     "page_down",
         }
         _MODIFIER_SYMS = {"control_l","control_r","shift_l","shift_r",
                           "alt_l","alt_r","meta_l","meta_r"}
@@ -938,8 +956,15 @@ class VoxFlowApp(ctk.CTk):
             if key in mods:
                 return
             combo = "+".join(mods + [key])
-            captured["combo"] = combo
             status_var.set(combo.upper().replace("+", " + "))
+            other = self._config.hotkey if repaste else self._config.repaste_hotkey
+            error = shortcut_error(combo, other)
+            captured["combo"] = "" if error else combo
+            if error:
+                warn_label.configure(text=error)
+                warn_label.pack(pady=(0, 2))
+                return
+            warn_label.configure(text="与浏览器快捷键冲突，建议换一组按键")
             if combo in _BROWSER_CONFLICT:
                 warn_label.pack(pady=(0, 2))
             else:
@@ -948,20 +973,33 @@ class VoxFlowApp(ctk.CTk):
         dialog.bind("<KeyPress>", _on_keypress)
         dialog.focus_force()
 
-        def _save() -> None:
-            if captured["combo"]:
-                self._config.hotkey = captured["combo"]
-                self._hotkey_label.configure(text=captured["combo"].upper())
-                self._hotkey_badge.configure(text=captured["combo"].upper())
-                save_config(self._config)
-                if self._on_hotkey_change:
-                    self._on_hotkey_change(self._config)
+        def _save(disable=False) -> None:
+            combo = "" if disable else captured["combo"]
+            if not combo and not disable:
+                return
+            if repaste:
+                self._config.repaste_hotkey = combo
+                self._repaste_label.configure(text=combo.upper() if combo else "已停用")
+            else:
+                self._config.hotkey = combo
+                self._hotkey_label.configure(text=combo.upper())
+                self._hotkey_badge.configure(text=combo.upper())
+            save_config(self._config)
+            if self._on_hotkey_change:
+                self._on_hotkey_change(self._config)
             dialog.destroy()
 
-        ctk.CTkButton(dialog, text=_S.BTN_CONFIRM, command=_save,
+        actions = ctk.CTkFrame(dialog, fg_color="transparent")
+        actions.pack(side="bottom", pady=16)
+        if repaste:
+            ctk.CTkButton(actions, text="停用", command=lambda: _save(disable=True),
+                          font=ctk.CTkFont(F_UI, 12), text_color=C_TEXT,
+                          fg_color=C_SURFACE2, hover_color=C_BORDER,
+                          width=90, height=_CTL_H_DLG).pack(side="left", padx=(0, 10))
+        ctk.CTkButton(actions, text=_S.BTN_CONFIRM, command=_save,
                       font=ctk.CTkFont(F_UI, 12, "bold"),
                       fg_color=C_ACCENT, hover_color=C_ACCENT_HOVER,
-                      width=110, height=_CTL_H_DLG).pack(pady=10)
+                      width=110, height=_CTL_H_DLG).pack(side="left")
 
     # ── 模型面板 ──────────────────────────────────────────────────────────
 
@@ -1277,7 +1315,7 @@ class VoxFlowApp(ctk.CTk):
         if sub:
             ctk.CTkLabel(left, text=sub,
                          font=ctk.CTkFont(F_UI, 11),
-                         text_color=C_TEXT3,
+                         text_color=C_TEXT2,
                          wraplength=sub_wrap, justify="left").pack(anchor="w", pady=(3, 0))
         return row
 

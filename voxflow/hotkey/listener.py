@@ -6,11 +6,19 @@ import logging
 import queue
 import threading
 import time
+from dataclasses import dataclass
+from typing import Literal
 
 log = logging.getLogger(__name__)
 
-RECORD_START = "RECORD_START"
-RECORD_STOP  = "RECORD_STOP"
+
+@dataclass(frozen=True)
+class InputEvent:
+    action: Literal["toggle", "release", "cancel", "repaste"]
+    source: Literal["hotkey", "ui", "float"] = "hotkey"
+    hwnd: int = 0
+    press_id: int = 0
+
 
 # ── Windows API 常量 ──────────────────────────────────────────────────────────
 WM_HOTKEY    = 0x0312
@@ -25,6 +33,9 @@ KEYEVENTF_KEYUP = 0x0002
 VK_ESCAPE    = 0x1B
 
 _HOTKEY_ID   = 1001     # 任意整数，作为此热键的 ID
+_CANCEL_ID   = 1002
+_REPASTE_ID  = 1003
+_WM_RECORDING = 0x8001
 
 _MOD_MAP: dict[str, int] = {
     "alt": MOD_ALT,
@@ -134,63 +145,63 @@ def _parse(hotkey_str: str) -> tuple[int, int]:
     return mods, vk
 
 
+def shortcut_error(combo: str, other: str = "") -> str:
+    """设置界面和从配置文件加载的快捷键使用相同的保留键规则。"""
+    parsed = _parse(combo)
+    if parsed == (MOD_NOREPEAT, VK_ESCAPE):
+        return "Esc 用于取消录音，请换一个快捷键"
+    if parsed == (MOD_NOREPEAT | MOD_CTRL, ord("V")):
+        return "Ctrl + V 用于粘贴文字，请换一个快捷键"
+    if not parsed[1]:
+        return "不支持这个按键，请换一个快捷键"
+    if other and parsed == _parse(other):
+        return "录音和粘贴需要使用不同的快捷键"
+    return ""
+
+
 class HotkeyListener:
     """
     全局快捷键监听（基于 RegisterHotKey，系统级注册，不受休眠/锁屏/UAC 影响）。
     支持三种模式：ptt / toggle / hybrid。
     """
 
-    def __init__(self, config, event_queue: queue.Queue) -> None:
+    def __init__(self, config, event_queue: queue.Queue, on_error=None) -> None:
         self._config    = config
         self._q         = event_queue
         self._mode      = config.hotkey_mode
         self._threshold = config.hybrid_threshold_ms / 1000.0
 
-        self._pressed_at: float = 0.0
-        self._toggled_on: bool  = False
+        self._on_error = on_error
+        self._recording = False
         self._running           = False
         self._thread_id: int    = 0     # 监听线程的 Win32 线程 ID
-        self._current_vk: int   = 0     # 当前注册的主键 VK（PTT 松键检测用）
         self._thread: threading.Thread | None = None
 
     # ── 按键逻辑（与 Windows API 无关）────────────────────────────────────
 
-    def _on_press(self) -> None:
-        self._pressed_at = time.monotonic()
-        if self._mode == "ptt":
-            self._q.put(RECORD_START)
-        elif self._mode == "toggle":
-            if not self._toggled_on:
-                self._toggled_on = True
-                self._q.put(RECORD_START)
-            else:
-                self._toggled_on = False
-                self._q.put(RECORD_STOP)
-        elif self._mode == "hybrid":
-            if not self._toggled_on:
-                self._q.put(RECORD_START)
+    def _on_press(self, vk: int) -> None:
+        # 只有消费队列的线程决定开始还是停止。松键事件只对应这一次按下。
+        press_id = time.monotonic_ns()
+        self._q.put(InputEvent("toggle", press_id=press_id))
+        if self._mode in ("ptt", "hybrid"):
+            threading.Thread(
+                target=self._poll_release, args=(vk, press_id, self._mode),
+                daemon=True, name="hotkey-release-poll",
+            ).start()
 
-    def _on_release(self) -> None:
-        held = time.monotonic() - self._pressed_at
-        if self._mode == "ptt":
-            self._q.put(RECORD_STOP)
-        elif self._mode == "hybrid":
-            if not self._toggled_on:
-                if held >= self._threshold:
-                    self._q.put(RECORD_STOP)
-                else:
-                    self._toggled_on = True
-            else:
-                self._toggled_on = False
-                self._q.put(RECORD_STOP)
-
-    def _poll_release(self, vk: int) -> None:
-        """PTT / hybrid：轮询主键状态，松开时触发 _on_release。"""
+    def _poll_release(self, vk: int, press_id: int, mode: str) -> None:
         user32 = ctypes.windll.user32
         while self._running and (user32.GetAsyncKeyState(vk) & 0x8000):
             time.sleep(0.01)
-        if self._running:
-            self._on_release()
+        held = (time.monotonic_ns() - press_id) / 1e9
+        if self._running and (mode == "ptt" or held >= self._threshold):
+            self._q.put(InputEvent("release", press_id=press_id))
+
+    def set_recording(self, active: bool) -> None:
+        """只在录音期间占用 Esc。注册和注销都由热键消息线程执行。"""
+        self._recording = active
+        if self._thread_id:
+            ctypes.windll.user32.PostThreadMessageW(self._thread_id, _WM_RECORDING, 0, 0)
 
     # ── 生命周期 ──────────────────────────────────────────────────────────
 
@@ -233,35 +244,48 @@ class HotkeyListener:
         user32   = ctypes.windll.user32
         kernel32 = ctypes.windll.kernel32
 
-        self._thread_id = kernel32.GetCurrentThreadId()
-        mods, vk = _parse(self._config.hotkey)
-        self._current_vk = vk
-
-        if not user32.RegisterHotKey(None, _HOTKEY_ID, mods, vk):
-            err = ctypes.GetLastError()
-            log.error("RegisterHotKey 失败 (error=%d)，快捷键可能已被其他程序占用", err)
-            return
-
-        log.info("快捷键注册: %s [%s]", self._config.hotkey, self._mode)
-
         msg = ctypes.wintypes.MSG()
-        while self._running:
-            # GetMessageW 阻塞直到有消息；返回 0=WM_QUIT，-1=错误
-            ret = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)
-            if ret == 0 or ret == -1:
-                break
-            if msg.message == WM_HOTKEY and msg.wParam == _HOTKEY_ID:
-                if mods & MOD_ALT:
-                    _dismiss_alt_menu(user32)
-                self._on_press()
-                if self._mode in ("ptt", "hybrid"):
-                    threading.Thread(
-                        target=self._poll_release,
-                        args=(vk,),
-                        daemon=True,
-                        name="hotkey-release-poll",
-                    ).start()
+        user32.PeekMessageW(ctypes.byref(msg), None, 0, 0, 0)  # 先创建线程消息队列
+        self._thread_id = kernel32.GetCurrentThreadId()
+        registered = set()
 
-        user32.UnregisterHotKey(None, _HOTKEY_ID)
-        self._thread_id = 0
-        log.debug("快捷键已注销")
+        def register(key_id: int, combo: str) -> None:
+            mods, vk = _parse(combo)
+            other = self._config.hotkey if key_id == _REPASTE_ID else ""
+            error = shortcut_error(combo, other) if key_id != _CANCEL_ID else ""
+            if not error and user32.RegisterHotKey(None, key_id, mods, vk):
+                registered.add(key_id)
+            else:
+                message = error or f"{combo.upper()} 不可用，请检查快捷键冲突"
+                log.warning(message)
+                if self._on_error:
+                    self._on_error(message)
+
+        def sync_escape() -> None:
+            if self._recording and _CANCEL_ID not in registered:
+                register(_CANCEL_ID, "esc")
+            elif not self._recording and _CANCEL_ID in registered:
+                user32.UnregisterHotKey(None, _CANCEL_ID)
+                registered.remove(_CANCEL_ID)
+
+        try:
+            register(_HOTKEY_ID, self._config.hotkey)
+            if self._config.repaste_hotkey:
+                register(_REPASTE_ID, self._config.repaste_hotkey)
+            sync_escape()
+            while self._running and user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                if msg.message == _WM_RECORDING:
+                    sync_escape()
+                elif msg.message == WM_HOTKEY and msg.wParam in registered:
+                    if msg.wParam == _CANCEL_ID:
+                        self._q.put(InputEvent("cancel"))
+                    elif msg.wParam == _REPASTE_ID:
+                        self._q.put(InputEvent("repaste"))
+                    else:
+                        if msg.lParam & MOD_ALT and not self._recording:
+                            _dismiss_alt_menu(user32)
+                        self._on_press((msg.lParam >> 16) & 0xFFFF)
+        finally:
+            for key_id in registered:
+                user32.UnregisterHotKey(None, key_id)
+            self._thread_id = 0

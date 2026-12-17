@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterator
 from typing import Optional
 
 import numpy as np
@@ -8,6 +9,37 @@ import numpy as np
 log = logging.getLogger(__name__)
 
 _PREWARM_SILENCE = np.zeros(8000, dtype=np.float32)  # 0.5s 静音，用于预热
+
+
+def split_recording(audio: np.ndarray, sample_rate: int) -> Iterator[np.ndarray]:
+    """最多 30 秒一段，在末尾 5 秒中找最安静的 160 毫秒，从中间切开。"""
+    start = 0
+    limit = 30 * sample_rate
+    frame = max(1, sample_rate // 50)  # 约 20 ms
+    while len(audio) - start > limit:
+        # 即使刚超过 30 秒，也给最后一段至少留出 2 秒。
+        end = min(start + limit, len(audio) - 2 * sample_rate)
+        begin = end - 250 * frame
+        frames = audio[begin:end].reshape(-1, frame)
+        power = np.mean(frames * frames, axis=1)
+        quiet = int(np.argmin(np.convolve(power, np.ones(8), mode="valid")))
+        cut = begin + (quiet + 4) * frame
+        yield audio[start:cut]
+        start = cut
+    yield audio[start:]
+
+
+def transcribe_recording(engine, audio: np.ndarray, sample_rate: int) -> str:
+    """同一条听写只输出一次。各段原文合并后再统一处理标点和替换规则。"""
+    parts: list[str] = []
+    for segment in split_recording(audio, sample_rate):
+        text = (engine.transcribe(segment) or "").strip()
+        if not text:
+            continue
+        if parts and parts[-1][-1].isascii() and text[0].isascii() and text[0].isalnum():
+            parts.append(" ")
+        parts.append(text)
+    return "".join(parts)
 
 
 def preprocess_audio(audio: np.ndarray) -> Optional[np.ndarray]:

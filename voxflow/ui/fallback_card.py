@@ -16,7 +16,7 @@ class FallbackCard:
     """
     粘贴失败时从右下角滑入的提示卡片。
     - 显示识别文字
-    - 一键复制按钮（文字已在剪贴板，这里再确认一次）
+    - 点复制时才改动剪贴板
     - 5 秒自动关闭
     """
 
@@ -55,6 +55,7 @@ class FallbackCard:
 
     def _create(self, text: str) -> None:
         root = tk.Toplevel()
+        root.withdraw()
         root.overrideredirect(True)
         root.attributes("-topmost", True)
         root.attributes("-alpha", 0.97)
@@ -62,12 +63,9 @@ class FallbackCard:
         root.update_idletasks()
         self._set_noactivate(root)
 
-        W, H = 300, 140
+        W = 300
         sw = root.winfo_screenwidth()
         sh = root.winfo_screenheight()
-        x = sw - W - 24
-        y = sh - H - 60    # 留出任务栏空间
-        root.geometry(f"{W}x{H}+{x}+{y}")
 
         outer = tk.Frame(root, bg="#ffffff",
                          highlightthickness=1, highlightbackground="#d1d1d6")
@@ -76,7 +74,7 @@ class FallbackCard:
         # 标题行
         head = tk.Frame(outer, bg="#f2f2f7")
         head.pack(fill="x")
-        tk.Label(head, text="📋  识别结果",
+        tk.Label(head, text="未自动粘贴",
                  font=("Microsoft YaHei UI", 12, "bold"),
                  bg="#f2f2f7", fg="#1c1c1e",
                  padx=12, pady=8, anchor="w").pack(side="left", fill="x", expand=True)
@@ -110,7 +108,8 @@ class FallbackCard:
         txt_frame = tk.Frame(body, bg="#f2f2f7",
                              highlightthickness=1, highlightbackground="#e5e5ea")
         txt_frame.pack(fill="x", pady=(0, 8))
-        tk.Label(txt_frame, text=text,
+        preview = text[:26] + ("…" if len(text) > 26 else "")
+        tk.Label(txt_frame, text=preview,
                  font=("Microsoft YaHei UI", 13),
                  bg="#f2f2f7", fg="#1c1c1e",
                  wraplength=250, justify="left",
@@ -127,6 +126,12 @@ class FallbackCard:
             command=lambda: self._copy(text, copy_btn),
         )
         copy_btn.pack(fill="x", ipady=6)
+
+        root.update_idletasks()
+        H = outer.winfo_reqheight()
+        y = sh - H - 60
+        root.geometry(f"{W}x{H}+{sw - 24}+{y}")
+        root.deiconify()
 
         # 自动关闭
         root.after(_AUTO_CLOSE_MS, _close)

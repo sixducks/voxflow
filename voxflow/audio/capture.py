@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import collections
 import logging
 import threading
 from typing import Optional
@@ -9,23 +8,18 @@ import numpy as np
 
 log = logging.getLogger(__name__)
 
-# 环形缓冲区最大 60 秒
-_MAX_SECONDS = 60
-
 
 class AudioCapture:
     """
     使用 sounddevice 持续采集麦克风输入。
     - start_recording() / stop_recording() 控制录音区间
-    - 采样率固定 16000 Hz mono（Whisper 原生格式，无需重采样）
+    - 保留本次听写的全部单声道采样，停止后再分段识别
     """
 
     def __init__(self, config) -> None:
         self._config = config
         self._sr = config.sample_rate
-        self._buf: collections.deque[np.ndarray] = collections.deque(
-            maxlen=int(self._sr * _MAX_SECONDS / 512)
-        )
+        self._buf: list[np.ndarray] = []
         self._recording = threading.Event()
         self._stream = None
         self._lock = threading.Lock()
@@ -37,8 +31,9 @@ class AudioCapture:
         if status:
             log.warning("sounddevice 状态: %s", status)
         self._current_level = float(np.sqrt(np.mean(indata[:, 0] ** 2)))
-        if self._recording.is_set():
-            self._buf.append(indata[:, 0].copy())   # 只取第 0 通道
+        with self._lock:
+            if self._recording.is_set():
+                self._buf.append(indata[:, 0].copy())
 
     # ── 公开 API ──────────────────────────────────────────────────────────
 
@@ -137,25 +132,31 @@ class AudioCapture:
 
     def start_recording(self) -> None:
         with self._lock:
-            self._buf.clear()
+            if self._recording.is_set():
+                return
             self._recording.set()
         log.debug("录音开始")
+
+    def cancel_recording(self) -> None:
+        """直接丢弃本次录音，不拼接音频或提交识别。"""
+        with self._lock:
+            self._recording.clear()
+            self._buf = []
 
     def stop_recording(self) -> Optional[np.ndarray]:
         """
         停止录音，返回本次录音的 float32 numpy 数组（16kHz mono）。
         若未采集到有效音频则返回 None。
         """
-        self._recording.clear()
         with self._lock:
-            chunks = list(self._buf)
-            self._buf.clear()
+            self._recording.clear()
+            chunks, self._buf = self._buf, []
 
         if not chunks:
             log.debug("无音频数据")
             return None
 
-        audio = np.concatenate(chunks).astype(np.float32)
+        audio = np.concatenate(chunks)
         log.debug("录音停止，%.2f 秒，%d 采样", len(audio) / self._sr, len(audio))
         return audio
 

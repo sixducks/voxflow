@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import ctypes
 import logging
 import threading
 import time
 from typing import Callable, Optional, TYPE_CHECKING
 
 import keyboard
-import pyperclip
+import win32clipboard
+import win32gui
+
+from .clipboard import TemporaryClipboard
 
 if TYPE_CHECKING:
     from .context import AppContext
@@ -20,70 +24,60 @@ class TextTyper:
     策略：先尝试还原焦点 → 剪贴板粘贴（主）→ 粘贴失败时触发兜底回调。
     """
 
-    def __init__(self, config, fallback_callback: Optional[Callable[[str], None]] = None) -> None:
+    def __init__(self, config, fallback_callback: Optional[Callable[[str], None]] = None,
+                 *, clipboard_hwnd: int) -> None:
+        self._clipboard = TemporaryClipboard(clipboard_hwnd)
         self._config = config
         self._fallback_cb = fallback_callback   # 粘贴失败时弹兜底卡片
 
-    def output(self, text: str, ctx: "Optional[AppContext]" = None,
-               is_editable: bool = True) -> None:
-        """
-        ctx:         录音开始时快照的 AppContext（含 hwnd / is_editable）。
-        is_editable: 仅当 ctx 为 None 时作为兜底。
-
-        策略：
-        - 始终先尝试将焦点归还到录音时的目标窗口。
-        - 不以 is_editable 为门槛完全阻断粘贴——检测误判率较高（如微信），
-          粘贴到非输入区不会有副作用，但跳过则肯定失效。
-        - 若 ctx 明确显示 is_editable=False 且无可用 hwnd，才进兜底。
-        """
+    def output(self, text: str, ctx: "Optional[AppContext]" = None) -> None:
+        """恢复录音开始时的窗口。失去目标时只提示手动复制。"""
         if not text:
             return
-
-        # 解析 ctx
-        hwnd       = ctx.hwnd        if ctx else 0
-        editable   = ctx.is_editable if ctx else is_editable
-
-        # 如果明确不可编辑 且 没有可用窗口句柄，直接兜底
-        if not editable and not hwnd:
-            log.debug("焦点不在输入框且无 hwnd，直接兜底")
+        if not ctx or not ctx.hwnd:
             self._fallback(text)
             return
+        _try_restore_focus(ctx.hwnd, ctx.focused_child_hwnd)
+        self._send(text, ctx.hwnd)
 
-        # 尝试将焦点还原到录音时的目标窗口（含浏览器子控件）
-        if hwnd:
-            _try_restore_focus(hwnd, getattr(ctx, 'focused_child_hwnd', 0))
+    def repaste(self, text: str, ctx: "AppContext") -> None:
+        """重贴只发给按键时的前台窗口，等用户松开组合键再发送 Ctrl+V。"""
+        if not text or not ctx or not ctx.hwnd:
+            return
+        deadline = time.monotonic() + 1.5
+        modifiers = (0x10, 0x11, 0x12, 0x5B, 0x5C)  # Shift、Ctrl、Alt、左右 Win
+        while any(ctypes.windll.user32.GetAsyncKeyState(vk) & 0x8000 for vk in modifiers):
+            if time.monotonic() >= deadline:
+                return
+            time.sleep(0.01)
+        self._send(text, ctx.hwnd)
 
+    def _send(self, text: str, hwnd: int) -> None:
+        if not win32gui.IsWindow(hwnd) or win32gui.GetForegroundWindow() != hwnd:
+            self._fallback(text)
+            return
         if self._config.output_mode == "keystrokes":
-            self._inject_keystrokes(text)
+            self._inject_keystrokes(text, hwnd)
         else:
-            self._paste(text)
+            self._paste(text, hwnd)
 
-    # ── 剪贴板粘贴 ────────────────────────────────────────────────────────
-
-    def _paste(self, text: str) -> None:
+    def _paste(self, text: str, hwnd: int) -> None:
+        seq = self._clipboard.put(text)
         try:
-            original = pyperclip.paste()
-        except Exception:
-            original = ""
-
-        pyperclip.copy(text)
-        time.sleep(0.05)    # 等待剪贴板写入完成
-
-        keyboard.send("ctrl+v")
-
-        # 粘贴后延迟恢复原始剪贴板。
-        def _restore():
-            time.sleep(0.5)
-            try:
-                pyperclip.copy(original)
-            except Exception:
-                pass
-
-        threading.Thread(target=_restore, daemon=True).start()
+            time.sleep(0.05)
+            if (win32clipboard.GetClipboardSequenceNumber() != seq
+                    or win32gui.GetForegroundWindow() != hwnd):
+                self._fallback(text)
+                return
+            keyboard.send("ctrl+v")
+        finally:
+            timer = threading.Timer(0.5, self._clipboard.restore, args=(seq,))
+            timer.daemon = True
+            timer.start()
 
     # ── 虚拟按键（备用） ─────────────────────────────────────────────────
 
-    def _inject_keystrokes(self, text: str) -> None:
+    def _inject_keystrokes(self, text: str, hwnd: int) -> None:
         """
         逐字符发送 WM_CHAR。
         适合不支持 Ctrl+V 的场景（某些终端/游戏）。
@@ -105,13 +99,12 @@ class TextTyper:
                 time.sleep(0.002)
         except Exception:
             log.exception("虚拟按键注入失败，回退到剪贴板")
-            self._paste(text)
+            self._paste(text, hwnd)
 
     # ── 兜底 ─────────────────────────────────────────────────────────────
 
     def _fallback(self, text: str) -> None:
-        """文字已在剪贴板，触发 UI 兜底卡片显示。"""
-        pyperclip.copy(text)     # 确保文字在剪贴板
+        """交给用户决定是否复制，不改动其他应用刚写入的剪贴板。"""
         if self._fallback_cb:
             threading.Thread(
                 target=self._fallback_cb, args=(text,), daemon=True
@@ -133,9 +126,6 @@ def _try_restore_focus(hwnd: int, child_hwnd: int = 0) -> None:
     需额外调用 SetFocus(child_hwnd) 才能让 Ctrl+V 落到正确位置。
     """
     try:
-        import ctypes
-        import win32gui
-
         if not hwnd or not win32gui.IsWindow(hwnd):
             return
 
