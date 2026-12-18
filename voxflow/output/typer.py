@@ -35,6 +35,7 @@ class TextTyper:
         if not text:
             return
         if not ctx or not ctx.hwnd:
+            log.info("跳过自动粘贴，录音开始时未找到目标窗口")
             self._fallback(text)
             return
         _try_restore_focus(ctx.hwnd, ctx.focused_child_hwnd)
@@ -54,6 +55,7 @@ class TextTyper:
 
     def _send(self, text: str, hwnd: int) -> None:
         if not win32gui.IsWindow(hwnd) or win32gui.GetForegroundWindow() != hwnd:
+            log.info("跳过自动粘贴，目标窗口已关闭或未获得焦点")
             self._fallback(text)
             return
         if self._config.output_mode == "keystrokes":
@@ -63,13 +65,22 @@ class TextTyper:
 
     def _paste(self, text: str, hwnd: int) -> None:
         seq = self._clipboard.put(text)
+        if seq is None:
+            log.info("跳过自动粘贴，剪贴板已由其他窗口接管")
+            self._fallback(text)
+            return
         try:
             time.sleep(0.05)
-            if (win32clipboard.GetClipboardSequenceNumber() != seq
-                    or win32gui.GetForegroundWindow() != hwnd):
+            if win32clipboard.GetClipboardSequenceNumber() != seq:
+                log.info("跳过自动粘贴，剪贴板内容已更新")
+                self._fallback(text)
+                return
+            if win32gui.GetForegroundWindow() != hwnd:
+                log.info("跳过自动粘贴，粘贴前窗口焦点已变化")
                 self._fallback(text)
                 return
             keyboard.send("ctrl+v")
+            log.info("已向目标窗口发送 Ctrl+V")
         finally:
             timer = threading.Timer(0.5, self._clipboard.restore, args=(seq,))
             timer.daemon = True

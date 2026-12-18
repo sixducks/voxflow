@@ -276,7 +276,6 @@ def main() -> None:
             else:
                 # 热键触发 → 还原焦点后注入
                 typer.output(text, ctx=ctx)
-            log.info("[process] 输出完成")
             if from_ui:
                 app.navigate_to("history")
         except Exception:

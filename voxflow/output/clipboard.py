@@ -19,21 +19,19 @@ class TemporaryClipboard:
 
     @contextmanager
     def _open(self):
-        # 检查版本、读取和写入都在同一次 OpenClipboard 内，避免检查后被抢写。
-        with self._lock:
-            deadline = time.monotonic() + 0.5
-            while True:
-                try:
-                    clipboard.OpenClipboard(self._hwnd)
-                    break
-                except clipboard.error:
-                    if time.monotonic() >= deadline:
-                        raise
-                    time.sleep(0.01)
+        deadline = time.monotonic() + 0.5
+        while True:
             try:
-                yield
-            finally:
-                clipboard.CloseClipboard()
+                clipboard.OpenClipboard(self._hwnd)
+                break
+            except clipboard.error:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.01)
+        try:
+            yield
+        finally:
+            clipboard.CloseClipboard()
 
     @staticmethod
     def _snapshot():
@@ -57,26 +55,38 @@ class TemporaryClipboard:
             else:
                 clipboard.SetClipboardData(fmt, data)
 
-    def put(self, text: str) -> int:
-        with self._open():
+    def put(self, text: str) -> int | None:
+        """返回 Windows 完成写入后的版本号，期间被其他窗口覆盖则返回 None。"""
+        with self._lock:
+            with self._open():
+                seq = clipboard.GetClipboardSequenceNumber()
+                if self._pending and self._pending[0] == seq:
+                    # 连续两次听写之间还没恢复，沿用第一次之前的内容。
+                    original = self._pending[1]
+                else:
+                    original = self._snapshot()
+                try:
+                    self._write((clipboard.CF_UNICODETEXT, text))
+                except Exception:
+                    self._write(original)
+                    raise
+
+            # CloseClipboard 会补充兼容文本格式并递增版本号。先取最终版本，
+            # 再核对所有者，避免把刚被其他窗口复制的内容当成自己的写入。
             seq = clipboard.GetClipboardSequenceNumber()
-            if self._pending and self._pending[0] == seq:
-                # 连续两次听写之间还没恢复，沿用第一次之前的内容。
-                original = self._pending[1]
-            else:
-                original = self._snapshot()
             try:
-                self._write((clipboard.CF_UNICODETEXT, text))
-            except Exception:
-                self._write(original)
-                raise
-            seq = clipboard.GetClipboardSequenceNumber()
+                owner = clipboard.GetClipboardOwner()
+            except clipboard.error:  # 剪贴板没有所有者
+                owner = None
+            if owner != self._hwnd:
+                self._pending = None
+                return None
             self._pending = (seq, original)
             return seq
 
     def restore(self, seq: int) -> None:
         try:
-            with self._open():
+            with self._lock, self._open():
                 if not self._pending or self._pending[0] != seq:
                     return
                 _, original = self._pending
