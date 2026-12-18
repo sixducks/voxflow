@@ -107,8 +107,8 @@ class DictationFlowTests(unittest.TestCase):
         self.ui, self.typer, self.hotkey = Mock(), Mock(), Mock()
         self.ui.last_external_hwnd = 72
         self.ui.latest_transcript.return_value = "上一句"
-        self.ctx = AppContext("gamebuddy", "", True, hwnd=84)
-        self.ext = AppContext("editor", "", True, hwnd=72)
+        self.ctx = AppContext("gamebuddy", hwnd=84)
+        self.ext = AppContext("editor", hwnd=72)
         self.stats = Mock(return_value={"sessions": 1, "total_seconds": 1})
         self.loops = {}
 

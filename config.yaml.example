@@ -13,6 +13,6 @@ speech_bubble_enabled: true
 float_btn_enabled: false
 float_btn_x: -1
 float_btn_y: -1
-float_btn_image: null        # 可选：填入本地 PNG/GIF 路径
-float_btn_image_rec: null
+float_btn_image: ""        # 可选：填入本地 PNG/GIF 路径
+float_btn_image_rec: ""
 float_btn_images: []

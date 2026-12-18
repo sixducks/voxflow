@@ -83,11 +83,6 @@ _ICONS = {
 
 # ── 公开 API ─────────────────────────────────────────────────────────────────
 
-def get_app_icon() -> Image.Image:
-    """返回应用图标的 PIL Image（无状态指示），供主窗口 iconphoto 使用。"""
-    return _make_icon(indicator=None)
-
-
 _ICO_PATH = Path(__file__).parent.parent.parent / "assets" / "voxflow.ico"
 
 

@@ -113,7 +113,7 @@ class MeetingPanel(ctk.CTkFrame):
             parent=self._host,
             title="选择会议录音或视频",
             filetypes=[
-                ("会议媒体", "*.mp4 *.m4a *.mp3 *.wav *.flac *.aac *.mov *.mkv *.webm"),
+                ("会议媒体", " ".join(f"*{ext}" for ext in sorted(self._service.supported_extensions))),
                 ("所有文件", "*.*"),
             ],
         )

@@ -3,10 +3,10 @@ from __future__ import annotations
 import logging
 import threading
 from pathlib import Path
-from typing import Optional
 
 import numpy as np
 
+from ..config import ROOT
 from .common import _PREWARM_SILENCE, preprocess_audio
 
 log = logging.getLogger(__name__)
@@ -16,10 +16,7 @@ class SenseVoiceEngine:
     """
     SenseVoice-Small（FunASR / PyTorch 后端）封装。
 
-    接口：transcribe / ready / is_ready / last_logprob。本类只输出模型原文
-    （剥离 <|zh|><|NEUTRAL|> 等富文本标签后）；标点规整、查找替换、按 app
-    策略等后处理统一交给 voxflow.text.postprocess。last_logprob 固定为 -1.0
-    （占位：非自回归解码无对数概率，当前无消费方）。
+    输出剥离语种、情绪等标签后的识别原文。标点和查找替换由文本后处理模块负责。
     """
 
     # SenseVoice 支持的语种标签；config.language=None 时用 auto 自动判别
@@ -30,7 +27,6 @@ class SenseVoiceEngine:
         self._model = None
         self.ready = threading.Event()
         self._lock = threading.Lock()
-        self.last_logprob: float = -1.0   # SenseVoice 无对数概率，固定哨兵值
         t = threading.Thread(target=self._load_and_prewarm, daemon=True,
                              name="asr-loader-sensevoice")
         t.start()
@@ -43,13 +39,7 @@ class SenseVoiceEngine:
         优先使用程序目录下的 models/<model_size>/ 本地文件夹（离线分发）；
         否则回退到 ModelScope 模型 ID，由 FunASR 自动下载。
         """
-        import sys
-        if getattr(sys, "frozen", False):
-            app_root = Path(sys.executable).parent
-        else:
-            app_root = Path(__file__).parent.parent.parent   # 项目根目录
-
-        local_dir = app_root / "models" / model_size
+        local_dir = ROOT / "models" / model_size
         if local_dir.is_dir() and any(local_dir.iterdir()):
             log.info("使用本地 SenseVoice 模型: %s", local_dir)
             return str(local_dir)
@@ -152,7 +142,6 @@ class SenseVoiceEngine:
             raw = re.sub(r"<\|[^|]*\|>", "", raw)
 
         text = raw.strip()
-        self.last_logprob = -1.0   # 无置信度信号（占位，无消费方）
         log.debug("SenseVoice 转录结果: %r", text)
         return text
 

@@ -1,6 +1,5 @@
 """VoxFlow 启动入口。"""
 import ctypes
-import ctypes.wintypes
 import os
 import sys
 
@@ -34,7 +33,6 @@ _single_instance_guard()
 # ── 崩溃日志（pythonw.exe 无控制台时写文件）────────────────────────────────
 def _setup_crash_log() -> None:
     log_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "voxflow_crash.log")
-    import builtins, io, traceback as tb
 
     class _CrashHook:
         def __init__(self, path):
@@ -57,42 +55,6 @@ def _setup_crash_log() -> None:
     sys.excepthook = _excepthook
 
 _setup_crash_log()
-
-# ── 预载 cuBLAS DLL（Windows，ctranslate2 GPU 推理依赖）──────────────────────
-def _preload_cuda_libs() -> None:
-    """
-    ctranslate2 内部用 LoadLibraryA("cublas64_12.dll") 按文件名查找，
-    必须把包含该 DLL 的目录加入 PATH，os.add_dll_directory 对此无效。
-    打包模式：DLL 已复制到 _internal/，PyInstaller 会把 _internal/ 加入 PATH。
-    开发模式：从 nvidia-cublas-cu12 包的 bin/ 目录中加载。
-    """
-    import glob
-
-    if getattr(sys, "frozen", False):
-        # 打包版：DLL 放在 _MEIPASS（_internal/），PyInstaller 自动处理 PATH
-        return
-
-    # 开发版：找 site-packages 下所有 nvidia/*/bin 并加入 PATH
-    venv_root  = os.path.dirname(os.path.dirname(sys.executable))
-    site_pkgs  = os.path.join(venv_root, "Lib", "site-packages")
-    added = False
-    for bin_dir in glob.glob(os.path.join(site_pkgs, "nvidia", "*", "bin")):
-        if os.path.isdir(bin_dir):
-            os.environ["PATH"] = bin_dir + os.pathsep + os.environ.get("PATH", "")
-            try:
-                os.add_dll_directory(bin_dir)
-            except OSError:
-                pass
-            added = True
-    if added:
-        # 立即按名称加载，使模块已注册到进程 DLL 表
-        for name in ("cublas64_12.dll", "cublasLt64_12.dll"):
-            try:
-                ctypes.CDLL(name)
-            except OSError:
-                pass
-
-_preload_cuda_libs()
 
 from voxflow.main import main  # noqa: E402
 

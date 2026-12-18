@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import logging
 import threading
 import time
 import tkinter as tk
 
-log = logging.getLogger(__name__)
+from ..windows import close_popup, set_noactivate
 
 # 波形参数（横向 bar，纵向排列）
 _BAR_COUNT = 14
@@ -70,36 +69,9 @@ class RecordingOverlay:
         self._root = None
         self._canvas = None
         if root:
-            try:
-                root.tk.call("focus", "")  # 清空 Tkinter 内部焦点记录，防止 destroy() 将焦点重定向到主窗口
-            except Exception:
-                pass
-            try:
-                root.withdraw()
-            except Exception:
-                pass
-            try:
-                root.destroy()
-            except Exception:
-                pass
+            close_popup(root)
 
     # ── 构建窗口 ──────────────────────────────────────────────────────────
-
-    @staticmethod
-    def _set_noactivate(tk_win) -> None:
-        """阻止悬浮窗抢走目标应用的输入焦点。"""
-        try:
-            import ctypes
-            GWL_EXSTYLE      = -20
-            WS_EX_NOACTIVATE = 0x08000000
-            WS_EX_TOOLWINDOW = 0x00000080
-            hwnd = tk_win.winfo_id()
-            cur  = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-            ctypes.windll.user32.SetWindowLongW(
-                hwnd, GWL_EXSTYLE, cur | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
-            )
-        except Exception:
-            pass
 
     def _build(self, app_name: str) -> None:
         root = tk.Toplevel()
@@ -107,7 +79,7 @@ class RecordingOverlay:
         root.attributes("-topmost", True)
         root.attributes("-alpha", 0.82)
         root.configure(bg="#ffffff")
-        self._set_noactivate(root)   # 必须在 update_idletasks 之前设置，否则窗口出现瞬间会激活并抢走浏览器焦点
+        set_noactivate(root)   # 必须在 update_idletasks 之前设置，否则窗口出现瞬间会激活并抢走浏览器焦点
         root.update_idletasks()
 
         # 位置：记住上次位置，否则默认屏幕右上角
@@ -134,7 +106,6 @@ class RecordingOverlay:
                  anchor="center").pack(pady=(8, 4))
 
         # ── 纵向波形 Canvas（居中）────────────────────────────────────────
-        cx = _W // 2 - 1   # canvas 中心 x
         cv = tk.Canvas(frame, width=_W - 16, height=_CANVAS_H,
                        bg="#f8f8f8", highlightthickness=0)
         cv.pack(pady=0)

@@ -84,7 +84,6 @@ class _S:
     NAV_MEETING   = "会议转写"
     # 节标题
     SEC_RECORD    = "录音"
-    SEC_WHISPER   = "语音模型"
     # 行标签
     ROW_HOTKEY    = "录音快捷键"
     ROW_REPASTE   = "粘贴上一条听写"
@@ -168,7 +167,6 @@ class VoxFlowApp(ctk.CTk):
         self._postproc              = None
         self._history: list[dict]   = self._load_history()
         self._latest_text = self._history[0]["text"] if self._history else ""
-        self._current_panel         = "history"
         self.last_external_hwnd: int = 0   # 最近一次聚焦的外部窗口句柄
 
         self.title("VoxFlow")
@@ -329,7 +327,6 @@ class VoxFlowApp(ctk.CTk):
         for p in self._panels.values():
             p.pack_forget()
         self._panels[key].pack(fill="both", expand=True)
-        self._current_panel = key
         for k, btn in self._nav_buttons.items():
             if k == key:
                 btn.configure(fg_color=C_ACCENT, text_color=C_SURFACE,
@@ -453,7 +450,6 @@ class VoxFlowApp(ctk.CTk):
         entry = {
             "time": timestamp, "text": text, "app": app,
             "raw": raw,
-            "polished": bool(raw and raw != text),
             "diag": diag or {},
         }
         self._latest_text = text
@@ -1012,7 +1008,7 @@ class VoxFlowApp(ctk.CTk):
 
     def _build_model_panel(self) -> ctk.CTkScrollableFrame:
         panel = ctk.CTkScrollableFrame(self._panel_frame, fg_color=C_BG)
-        self._add_section(panel, _S.SEC_WHISPER)
+        self._add_section(panel, _S.NAV_MODEL)
 
         models = ["sensevoice-small"]
         r1 = self._add_row(panel, _S.ROW_MODEL, _S.SUB_MODEL, sub_wrap=300)
@@ -1271,15 +1267,7 @@ class VoxFlowApp(ctk.CTk):
 
     def navigate_to(self, key: str) -> None:
         """切换到指定面板并同步导航按钮高亮（可从任意线程调用）。"""
-        def _():
-            self._switch_panel(key)
-            for k, btn in self._nav_buttons.items():
-                btn.configure(
-                    fg_color=C_ACCENT if k == key else "transparent",
-                    text_color=C_SURFACE if k == key else C_TEXT2,
-                )
-            self._current_panel = key
-        self.schedule(_)
+        self.schedule(self._switch_panel, key)
 
     def _toggle_recording(self) -> None:
         if self._on_record_toggle:

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import logging
 import re
 import threading
 from pathlib import Path
@@ -11,8 +10,6 @@ import yaml
 
 if TYPE_CHECKING:
     from ..output.context import AppContext
-
-log = logging.getLogger(__name__)
 
 _ROOT = Path(__file__).parent.parent.parent
 _REPLACEMENTS_PATH = _ROOT / "data" / "replacements.json"
@@ -63,12 +60,9 @@ class TextPostProcessor:
       1. 过滤幻觉/垃圾字符；
       2. 全局查找替换（用户维护的 错→对 表，data/replacements.json）；
       3. 按当前 app 应用标点策略（zh 转中文标点 / keep 原样保留 / 可选去句号）。
-
-    取代旧的 LLM 润色 + 替换词典子系统：确定性、零延迟、不改变原意。
     """
 
-    def __init__(self, config) -> None:
-        self._config = config
+    def __init__(self) -> None:
         self._replacements: list[tuple[str, str]] = []
         self._app_rules: list[dict] = []
         self.reload()

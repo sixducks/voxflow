@@ -1,13 +1,11 @@
 from __future__ import annotations
 
-import logging
 import threading
 import tkinter as tk
-from tkinter import font as tkfont
 
 import pyperclip
 
-log = logging.getLogger(__name__)
+from ..windows import close_popup, set_noactivate
 
 _AUTO_CLOSE_MS = 5000
 
@@ -37,22 +35,6 @@ class FallbackCard:
                 target=self._create, args=(text,), daemon=True
             ).start()
 
-    @staticmethod
-    def _set_noactivate(tk_win) -> None:
-        """阻止 Toplevel 在创建时抢走焦点。"""
-        try:
-            import ctypes
-            GWL_EXSTYLE      = -20
-            WS_EX_NOACTIVATE = 0x08000000
-            WS_EX_TOOLWINDOW = 0x00000080
-            hwnd = tk_win.winfo_id()
-            cur  = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-            ctypes.windll.user32.SetWindowLongW(
-                hwnd, GWL_EXSTYLE, cur | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
-            )
-        except Exception:
-            pass
-
     def _create(self, text: str) -> None:
         root = tk.Toplevel()
         root.withdraw()
@@ -61,7 +43,7 @@ class FallbackCard:
         root.attributes("-alpha", 0.97)
         root.configure(bg="#ffffff")
         root.update_idletasks()
-        self._set_noactivate(root)
+        set_noactivate(root)
 
         W = 300
         sw = root.winfo_screenwidth()
@@ -79,21 +61,7 @@ class FallbackCard:
                  bg="#f2f2f7", fg="#1c1c1e",
                  padx=12, pady=8, anchor="w").pack(side="left", fill="x", expand=True)
 
-        def _close():
-            try:
-                root.tk.call("focus", "")  # 清空 Tkinter 内部焦点记录，防止 destroy() 将焦点重定向到主窗口
-            except Exception:
-                pass
-            try:
-                root.withdraw()
-            except Exception:
-                pass
-            try:
-                root.destroy()
-            except Exception:
-                pass
-
-        tk.Button(head, text="✕", command=_close,
+        tk.Button(head, text="✕", command=lambda: close_popup(root),
                   font=("Microsoft YaHei UI", 11), relief="flat",
                   bg="#f2f2f7", fg="#6c6c70",
                   padx=8, pady=0, cursor="hand2").pack(side="right", padx=4)
@@ -134,7 +102,7 @@ class FallbackCard:
         root.deiconify()
 
         # 自动关闭
-        root.after(_AUTO_CLOSE_MS, _close)
+        root.after(_AUTO_CLOSE_MS, close_popup, root)
 
         # 滑入动画（从右侧）
         for offset in range(W, -1, -20):

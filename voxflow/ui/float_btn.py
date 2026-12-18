@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import logging
-import threading
 import tkinter as tk
 from pathlib import Path
+
+from ..windows import set_noactivate
 
 log = logging.getLogger(__name__)
 
@@ -22,7 +23,7 @@ class FloatingButton:
     - 无边框、半透明、始终置顶
     - WS_EX_NOACTIVATE：点击时不抢焦点
     - 支持拖拽移动，区分点击与拖拽
-    - 内置双态绘制（空闲/录音），或使用自定义 PNG/JPG/GIF
+    - 内置空闲和录音图，也可使用自定义 PNG/JPG/GIF
     """
 
     def __init__(self, on_click, on_position_change=None, on_built=None) -> None:
@@ -45,66 +46,40 @@ class FloatingButton:
         # 录音状态
         self._is_recording = False
 
-        # 图片路径
-        self._image_path: str = ""
-        self._image_path_rec: str = ""
-
-        # 静态备用帧（GIF 不可用时显示）
-        self._photo_idle: object = None
-        self._photo_rec: object = None
-
-        # 空闲 GIF
-        self._gif_frames_idle: list = []
-        self._gif_dur_idle: list = []
-        self._gif_idx_idle: int = 0
-        self._gif_after_idle: str | None = None
-
-        # 录音 GIF（有独立录音图时使用）
-        self._gif_frames_rec: list = []
-        self._gif_dur_rec: list = []
-        self._gif_idx_rec: int = 0
-        self._gif_after_rec: str | None = None
+        # 每帧为 (PhotoImage, 毫秒)。保留图片引用，两个状态共用一个定时器。
+        self._idle_frames = []
+        self._recording_frames = []
+        self._gif_after: str | None = None
+        self._visible = False
 
     # ── 公开 API ────────────────────────────────────────────────────────────
 
     def show(self, x: int = -1, y: int = -1,
              image_path: str = "", image_path_rec: str = "") -> None:
         """在 Tk 主线程中调用。首次调用时 lazy 构建窗口。"""
-        self._image_path = image_path
-        self._image_path_rec = image_path_rec
         if self._root is None:
             self._build()
-        else:
-            self._load_images()
+        self._idle_frames = _load_frames(image_path, _make_idle_photo)
+        self._recording_frames = _load_frames(image_path_rec, _make_recording_photo)
         if x != -1:
             self._last_x = x
         if y != -1:
             self._last_y = y
         self._apply_position()
         self._root.deiconify()
-        self._redraw()
-        if not self._is_recording:
-            self._start_gif_idle()
+        self._visible = True
+        self._restart_animation()
 
     def hide(self) -> None:
-        """在 Tk 主线程中调用。"""
-        self._stop_gif_idle()
-        self._stop_gif_rec()
+        self._visible = False
+        self._stop_animation()
         if self._root:
             self._root.withdraw()
 
     def set_recording(self, state: bool) -> None:
-        """线程安全：可从任意线程调用。"""
+        """由 app.schedule 在 Tk 主线程中切换显示状态。"""
         self._is_recording = state
-        if self._root:
-            self._root.after(0, self._on_recording_state_changed)
-
-    def update_image(self, image_path: str, image_path_rec: str = "") -> None:
-        """运行时换图，在 Tk 主线程中调用。"""
-        self._image_path = image_path
-        self._image_path_rec = image_path_rec
-        self._load_images()
-        self._redraw()
+        self._restart_animation()
 
     # ── 内部构建 ─────────────────────────────────────────────────────────────
 
@@ -116,7 +91,7 @@ class FloatingButton:
         root.wm_attributes("-transparentcolor", _CHROMA_HEX)   # 色键区域完全透明
         root.configure(bg=_CHROMA_HEX)
         root.geometry(f"{_SIZE}x{_SIZE}")
-        _set_noactivate(root)     # 必须在 update_idletasks 之前设置，窗口出现前已设 WS_EX_NOACTIVATE
+        set_noactivate(root)     # 必须在 update_idletasks 之前设置，窗口出现前已设 WS_EX_NOACTIVATE
         root.update_idletasks()
 
         cv = tk.Canvas(root, width=_SIZE, height=_SIZE,
@@ -137,8 +112,6 @@ class FloatingButton:
         cv.bind("<B1-Motion>",       self._on_drag)
         cv.bind("<ButtonRelease-1>", self._on_release)
 
-        self._load_images()
-
     def _apply_position(self) -> None:
         if self._last_x is not None and self._last_y is not None:
             x, y = self._last_x, self._last_y
@@ -148,126 +121,29 @@ class FloatingButton:
             y = 200
         self._root.geometry(f"{_SIZE}x{_SIZE}+{x}+{y}")
 
-    # ── 图片加载 ─────────────────────────────────────────────────────────────
+    # ── 静态图和 GIF 共用同一套绘制逻辑 ──────────────────────────────────
 
-    def _load_images(self) -> None:
-        """加载空闲图和录音图（PhotoImage 存实例变量防 GC）。"""
-        self._stop_gif_idle()
-        self._stop_gif_rec()
-        self._gif_frames_idle = []
-        self._gif_dur_idle    = []
-        self._gif_frames_rec  = []
-        self._gif_dur_rec     = []
-        self._photo_idle = None
-        self._photo_rec  = None
+    def _stop_animation(self) -> None:
+        if self._gif_after is not None:
+            self._root.after_cancel(self._gif_after)
+            self._gif_after = None
 
-        # ── 空闲图 ──────────────────────────────────────────────────────
-        idle_path = self._image_path
-        if idle_path and Path(idle_path).exists():
-            try:
-                self._photo_idle, self._gif_frames_idle, self._gif_dur_idle = \
-                    _load_image_frames(idle_path)
-            except Exception as e:
-                log.warning("悬浮按钮空闲图加载失败: %s", e)
+    def _restart_animation(self) -> None:
+        self._stop_animation()
+        if self._visible:
+            self._draw_frame(0)
 
-        if self._photo_idle is None and not self._gif_frames_idle:
-            self._photo_idle = _make_idle_photo()
-
-        # ── 录音图 ──────────────────────────────────────────────────────
-        rec_path = self._image_path_rec
-        if rec_path and Path(rec_path).exists():
-            try:
-                self._photo_rec, self._gif_frames_rec, self._gif_dur_rec = \
-                    _load_image_frames(rec_path)
-            except Exception as e:
-                log.warning("悬浮按钮录音图加载失败: %s", e)
-
-        if self._photo_rec is None and not self._gif_frames_rec:
-            # 无独立录音图：用空闲图第一帧 + 红圈自动生成
-            if self._gif_frames_idle:
-                # 无法直接从 PhotoImage 反推 PIL，使用内置录音态
-                self._photo_rec = _make_recording_photo()
-            else:
-                self._photo_rec = _make_recording_photo()
-
-    # ── 绘制 ──────────────────────────────────────────────────────────────────
-
-    def _redraw(self) -> None:
-        if not self._canvas:
-            return
-        photo = self._photo_rec if self._is_recording else self._photo_idle
-        if photo:
-            self._canvas.delete("all")
-            self._canvas.create_image(0, 0, anchor="nw", image=photo)
-        else:
-            # fallback（PIL 不可用）：直接用 canvas 画圆，背景已是色键色透明
-            self._canvas.delete("all")
+    def _draw_frame(self, index: int) -> None:
+        frames = self._recording_frames if self._is_recording else self._idle_frames
+        photo, delay = frames[index]
+        self._canvas.delete("all")
+        if photo is None:
             color = "#ff3b30" if self._is_recording else "#007aff"
-            self._canvas.create_oval(2, 2, _SIZE - 2, _SIZE - 2,
-                                     fill=color, outline="")
-
-    def _on_recording_state_changed(self) -> None:
-        if self._is_recording:
-            self._stop_gif_idle()
-            self._start_gif_rec()
+            self._canvas.create_oval(2, 2, _SIZE - 2, _SIZE - 2, fill=color, outline="")
         else:
-            self._stop_gif_rec()
-            self._start_gif_idle()
-        self._redraw()
-
-    # ── GIF 动画（空闲）─────────────────────────────────────────────────────
-
-    def _start_gif_idle(self) -> None:
-        if not self._gif_frames_idle or self._is_recording:
-            return
-        self._gif_idx_idle = 0
-        self._gif_tick_idle()
-
-    def _gif_tick_idle(self) -> None:
-        if not self._gif_frames_idle or self._is_recording or not self._canvas:
-            return
-        self._canvas.delete("all")
-        self._canvas.create_image(0, 0, anchor="nw",
-                                  image=self._gif_frames_idle[self._gif_idx_idle])
-        delay = self._gif_dur_idle[self._gif_idx_idle] if self._gif_dur_idle else 100
-        self._gif_idx_idle = (self._gif_idx_idle + 1) % len(self._gif_frames_idle)
-        if self._root:
-            self._gif_after_idle = self._root.after(delay, self._gif_tick_idle)
-
-    def _stop_gif_idle(self) -> None:
-        if self._gif_after_idle and self._root:
-            try:
-                self._root.after_cancel(self._gif_after_idle)
-            except Exception:
-                pass
-        self._gif_after_idle = None
-
-    # ── GIF 动画（录音）─────────────────────────────────────────────────────
-
-    def _start_gif_rec(self) -> None:
-        if not self._gif_frames_rec or not self._is_recording:
-            return
-        self._gif_idx_rec = 0
-        self._gif_tick_rec()
-
-    def _gif_tick_rec(self) -> None:
-        if not self._gif_frames_rec or not self._is_recording or not self._canvas:
-            return
-        self._canvas.delete("all")
-        self._canvas.create_image(0, 0, anchor="nw",
-                                  image=self._gif_frames_rec[self._gif_idx_rec])
-        delay = self._gif_dur_rec[self._gif_idx_rec] if self._gif_dur_rec else 80
-        self._gif_idx_rec = (self._gif_idx_rec + 1) % len(self._gif_frames_rec)
-        if self._root:
-            self._gif_after_rec = self._root.after(delay, self._gif_tick_rec)
-
-    def _stop_gif_rec(self) -> None:
-        if self._gif_after_rec and self._root:
-            try:
-                self._root.after_cancel(self._gif_after_rec)
-            except Exception:
-                pass
-        self._gif_after_rec = None
+            self._canvas.create_image(0, 0, anchor="nw", image=photo)
+        if len(frames) > 1:
+            self._gif_after = self._root.after(delay, self._draw_frame, (index + 1) % len(frames))
 
     # ── 拖拽 / 点击 ───────────────────────────────────────────────────────────
 
@@ -302,56 +178,23 @@ class FloatingButton:
 
 # ── 工具函数 ─────────────────────────────────────────────────────────────────
 
-def _load_image_frames(path: str):
-    """
-    加载图片并返回 (static_photo, gif_frames, gif_durations)。
-    静态图：gif_frames=[], gif_durations=[]
-    动图：static_photo=gif_frames[0]（首帧，用于 _redraw fallback）
-    """
-    from PIL import Image, ImageSequence, ImageTk
-    img = Image.open(path)
-    if getattr(img, "is_animated", False) or (hasattr(img, "n_frames") and img.n_frames > 1):
-        frames, durations = [], []
-        for frame in ImageSequence.Iterator(img):
-            f = frame.convert("RGBA").resize((_SIZE, _SIZE), Image.LANCZOS)
-            frames.append(ImageTk.PhotoImage(_apply_circle_mask(f)))
-            durations.append(frame.info.get("duration", 100))
-        return frames[0] if frames else None, frames, durations
-    else:
-        rgba = img.convert("RGBA").resize((_SIZE, _SIZE), Image.LANCZOS)
-        photo = ImageTk.PhotoImage(_apply_circle_mask(rgba))
-        return photo, [], []
+def _load_frames(path: str, fallback) -> list:
+    """静态图只保留一帧，动图沿用每帧的显示时长。"""
+    if path and Path(path).is_file():
+        try:
+            from PIL import Image, ImageSequence, ImageTk
 
-
-def _set_noactivate(tk_win) -> None:
-    """阻止悬浮窗抢走目标应用的输入焦点。"""
-    try:
-        import ctypes
-        GWL_EXSTYLE      = -20
-        WS_EX_NOACTIVATE = 0x08000000
-        WS_EX_TOOLWINDOW = 0x00000080
-        hwnd = tk_win.winfo_id()
-        cur  = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-        ctypes.windll.user32.SetWindowLongW(
-            hwnd, GWL_EXSTYLE, cur | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
-        )
-    except Exception:
-        pass
-
-
-def _draw_recording_ring(img) -> None:
-    """在 RGB 图像上绘制红色录音外圈（原地修改）。"""
-    try:
-        from PIL import ImageDraw
-        draw = ImageDraw.Draw(img)
-        w, h = img.size
-        ring = 4
-        draw.ellipse(
-            [ring // 2, ring // 2, w - ring // 2 - 1, h - ring // 2 - 1],
-            outline="#ff3b30", width=ring,
-        )
-    except Exception:
-        pass
+            frames = []
+            with Image.open(path) as img:
+                for frame in ImageSequence.Iterator(img):
+                    rgba = frame.convert("RGBA").resize((_SIZE, _SIZE), Image.LANCZOS)
+                    photo = ImageTk.PhotoImage(_apply_circle_mask(rgba))
+                    frames.append((photo, frame.info.get("duration", 100)))
+            if frames:
+                return frames
+        except Exception as exc:
+            log.warning("悬浮按钮图片加载失败: %s", exc)
+    return [(fallback(), 0)]
 
 
 def _make_circle_image(content_fn) -> object:

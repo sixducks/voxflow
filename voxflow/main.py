@@ -40,7 +40,7 @@ def main() -> None:
     # ── 组件初始化 ────────────────────────────────────────────────────────
     capture  = AudioCapture(config)
     asr      = create_asr_engine(config)
-    postproc = TextPostProcessor(config)
+    postproc = TextPostProcessor()
     fallback = FallbackCard()
     overlay  = RecordingOverlay()
     bubble   = SpeechBubble()
@@ -247,7 +247,7 @@ def main() -> None:
                     tray.set_state("idle")
                 return
 
-            polished = postproc.process(raw, ctx)
+            text = postproc.process(raw, ctx)
 
         except Exception:
             log.exception("_process ASR/后处理异常")
@@ -262,18 +262,18 @@ def main() -> None:
             if from_ui:
                 # UI 触发：VoxFlow 主窗口可能仍是前台，始终用剪贴板避免粘到错误位置
                 import pyperclip
-                pyperclip.copy(polished)
+                pyperclip.copy(text)
                 app.set_status("✓ 已复制到剪贴板", "#34c759")
             else:
                 # 热键触发 → 还原焦点后注入
-                typer.output(polished, ctx=ctx)
+                typer.output(text, ctx=ctx)
             log.info("[process] 输出完成")
             if from_ui:
                 app.navigate_to("history")
         except Exception:
             log.exception("_process 文字输出异常")
             try:
-                fallback.show(polished)
+                fallback.show(text)
             except Exception:
                 pass
 
@@ -282,7 +282,7 @@ def main() -> None:
         ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
         app_name = ctx.app_name if ctx else "unknown"
         diag = {"asr_ms": asr_ms}
-        app.add_history(polished, app_name, ts, raw, diag)
+        app.add_history(text, app_name, ts, raw, diag)
 
         # 块 D：今日说话统计
         st = _stats_add(len(audio) / config.sample_rate)
@@ -294,7 +294,7 @@ def main() -> None:
         if config.speech_bubble_enabled:
             _bx = float_btn._last_x if float_btn._last_x is not None else -1
             _by = float_btn._last_y if float_btn._last_y is not None else -1
-            app.schedule(bubble.show, polished, _bx, _by)
+            app.schedule(bubble.show, text, _bx, _by)
 
         app.set_status("就绪")
         tray.set_state("idle", "VoxFlow — 就绪")

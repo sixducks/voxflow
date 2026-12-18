@@ -33,13 +33,18 @@ pyinstaller "%~dp0voxflow.spec" --noconfirm --clean ^
     --workpath "%~dp0build"
 
 echo.
-if exist "%~dp0dist\VoxFlow\VoxFlow.exe" (
-    echo Build successful!
-    echo Output : %~dp0dist\VoxFlow\
-    echo Next   : open packaging\installer.iss in Inno Setup then Build - Compile
-) else (
-    echo Build FAILED - check errors above.
-)
+if errorlevel 1 goto build_failed
+if not exist "%~dp0dist\VoxFlow\VoxFlow.exe" goto build_failed
 
+echo Build successful!
+echo Output : %~dp0dist\VoxFlow\
+echo Next   : open packaging\installer.iss in Inno Setup then Build - Compile
 popd
 pause
+exit /b 0
+
+:build_failed
+echo Build FAILED - check errors above.
+popd
+pause
+exit /b 1

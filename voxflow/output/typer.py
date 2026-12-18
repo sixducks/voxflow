@@ -117,7 +117,7 @@ def _try_restore_focus(hwnd: int, child_hwnd: int = 0) -> None:
     """
     将焦点归还到录音时记录的目标窗口（hwnd）及其子控件（child_hwnd）。
 
-    背景：从快捷键触发到 ASR+LLM 完成通常需要 1–3 秒，期间用户可能切走，
+    录音或识别期间用户可能切走，
     或者 VoxFlow 悬浮条在创建时抢走焦点。使用 AttachThreadInput 绕过
     Windows 对 SetForegroundWindow 的限制，强制把目标窗口拉到前台。
 

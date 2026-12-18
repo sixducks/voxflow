@@ -92,7 +92,7 @@ class ClipboardTests(unittest.TestCase):
         typer._fallback = Mock()
         with patch("voxflow.output.typer.win32gui.IsWindow", return_value=False), \
                 patch("voxflow.output.typer.keyboard.send") as send:
-            typer.output("听写", AppContext("editor", "", True, hwnd=42))
+            typer.output("听写", AppContext("editor", hwnd=42))
             send.assert_not_called()
         typer._fallback.assert_called_once_with("听写")
         self.assertEqual(1, self.fake.sequence)
@@ -123,7 +123,7 @@ class ClipboardTests(unittest.TestCase):
                 patch("voxflow.output.typer.time.sleep") as sleep, \
                 patch("voxflow.output.typer.threading.Timer") as timer, \
                 patch("voxflow.output.typer.keyboard.send") as send:
-            typer.repaste("最近一句", AppContext("editor", "", True, hwnd=42))
+            typer.repaste("最近一句", AppContext("editor", hwnd=42))
             sleep.assert_any_call(0.01)
             send.assert_called_once_with("ctrl+v")
             self.assertEqual("最近一句", self.fake.data[self.fake.CF_UNICODETEXT])

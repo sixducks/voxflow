@@ -9,6 +9,8 @@ import time
 from dataclasses import dataclass
 from typing import Literal
 
+from ..windows import get_gui_thread_info
+
 log = logging.getLogger(__name__)
 
 
@@ -70,21 +72,6 @@ _VK_MAP: dict[str, int] = {
 }
 
 
-class _GUITHREADINFO(ctypes.Structure):
-    """GetGUIThreadInfo 所需的最小结构体（只关注 hwndMenuOwner）。"""
-    _fields_ = [
-        ("cbSize",        ctypes.c_ulong),
-        ("flags",         ctypes.c_ulong),
-        ("hwndActive",    ctypes.c_void_p),
-        ("hwndFocus",     ctypes.c_void_p),
-        ("hwndCapture",   ctypes.c_void_p),
-        ("hwndMenuOwner", ctypes.c_void_p),
-        ("hwndMoveSize",  ctypes.c_void_p),
-        ("hwndCaret",     ctypes.c_void_p),
-        ("rcCaret",       ctypes.c_long * 4),
-    ]
-
-
 def _dismiss_alt_menu(user32) -> None:
     """
     消除浏览器因 Alt 键按下产生的"菜单栏待激活"状态。
@@ -102,9 +89,8 @@ def _dismiss_alt_menu(user32) -> None:
         if not fg_hwnd:
             return
 
-        fg_tid = user32.GetWindowThreadProcessId(fg_hwnd, None)
-        gti = _GUITHREADINFO(cbSize=ctypes.sizeof(_GUITHREADINFO))
-        if user32.GetGUIThreadInfo(fg_tid, ctypes.byref(gti)) and gti.hwndMenuOwner:
+        info = get_gui_thread_info(fg_hwnd)
+        if info and info.hwndMenuOwner:
             # 有菜单打开，注入 Escape 关闭
             user32.keybd_event(VK_ESCAPE, 0, 0, 0)
             user32.keybd_event(VK_ESCAPE, 0, KEYEVENTF_KEYUP, 0)

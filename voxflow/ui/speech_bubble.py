@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import tkinter as tk
 
+from ..windows import close_popup, set_noactivate
+
 # ── 气泡几何参数 ──────────────────────────────────────────────────────────────
 _CHROMA_HEX = "#010203"
 _CHROMA_RGB = (1, 2, 3)
@@ -22,21 +24,12 @@ _FONT          = ("Microsoft YaHei UI", 11)
 # ── 行为参数 ──────────────────────────────────────────────────────────────────
 _DISPLAY_MS = 2500              # 气泡显示时长（ms）
 _MAX_CHARS  = 28                # 超出后截断并加省略号
-_BTN_SIZE   = 52                # 悬浮按钮尺寸（用于定位）
 _TIP_OFFSET = 5                 # 尖端距按钮左边缘的水平偏移（px）
 _TIP_GAP    = 5                 # 尖端与按钮顶部之间的垂直间距
 
 
 class SpeechBubble:
-    """
-    转录完成后在悬浮按钮左上方弹出传统说话气泡，_DISPLAY_MS 后自动消失。
-
-    撤销方式（4 步，零残留）：
-      1. 删除本文件 voxflow/ui/speech_bubble.py
-      2. main.py：移除 import、bubble=SpeechBubble()、bubble.show()、bubble.dismiss()
-      3. config.py：移除 speech_bubble_enabled 字段
-      4. app.py：移除 ROW_BUBBLE/SUB_BUBBLE 常量与对应开关代码块
-    """
+    """转录完成后在悬浮按钮左上方短暂显示听写结果。"""
 
     def __init__(self) -> None:
         self._root: tk.Toplevel | None = None
@@ -67,18 +60,7 @@ class SpeechBubble:
                 pass
         self._after_id = None
         if self._root:
-            try:
-                self._root.tk.call("focus", "")  # 清空 Tkinter 内部焦点记录，防止 destroy() 将焦点重定向到主窗口
-            except Exception:
-                pass
-            try:
-                self._root.withdraw()
-            except Exception:
-                pass
-            try:
-                self._root.destroy()
-            except Exception:
-                pass
+            close_popup(self._root)
         self._root = None
         self._photo = None
 
@@ -89,7 +71,7 @@ class SpeechBubble:
         root.attributes("-topmost", True)
         root.wm_attributes("-transparentcolor", _CHROMA_HEX)
         root.configure(bg=_CHROMA_HEX)
-        _set_noactivate(root)
+        set_noactivate(root)
 
         cv = tk.Canvas(root, width=_BUBBLE_W, height=400,
                        bg=_CHROMA_HEX, highlightthickness=0, bd=0)
@@ -160,19 +142,3 @@ def _draw_bubble(bubble_h: int, canvas_h: int):
     ], fill=_BG_RGB)
 
     return ImageTk.PhotoImage(img)
-
-
-def _set_noactivate(tk_win) -> None:
-    """阻止气泡窗口抢走目标应用的键盘焦点。"""
-    try:
-        import ctypes
-        GWL_EXSTYLE      = -20
-        WS_EX_NOACTIVATE = 0x08000000
-        WS_EX_TOOLWINDOW = 0x00000080
-        hwnd = tk_win.winfo_id()
-        cur  = ctypes.windll.user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-        ctypes.windll.user32.SetWindowLongW(
-            hwnd, GWL_EXSTYLE, cur | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW
-        )
-    except Exception:
-        pass
