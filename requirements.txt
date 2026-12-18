@@ -1,5 +1,5 @@
-# 先按 README 的「新电脑首次安装」选择 CPU 或 NVIDIA 版 PyTorch 和 TorchAudio，
-# 再用同一个虚拟环境的 Python 安装下列依赖。
+# 双击 VoxFlow.bat 会自动准备 PyTorch、TorchAudio 和以下依赖。
+# 手动安装时请先按 README 选择 CPU 或 NVIDIA 版 PyTorch。
 
 funasr
 sounddevice

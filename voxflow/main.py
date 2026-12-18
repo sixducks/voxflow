@@ -79,13 +79,22 @@ def main() -> None:
     typer = TextTyper(config, fallback_callback=fallback.show, clipboard_hwnd=app.winfo_id())
     app.set_postproc(postproc)
 
-    # 模型就绪后更新 UI
+    def _show_model_status():
+        if capture.is_recording:
+            return
+        if not asr.ready.is_set():
+            app.set_status("正在加载听写模型…", "#6c6c70")
+        elif asr.is_ready:
+            app.set_status("就绪")
+        else:
+            app.set_status("模型加载失败，请重启重试", "#ff3b30")
+
     def _wait_ready():
         asr.ready.wait()
         app.set_model_status(ready=asr.is_ready)
-        if not capture.is_recording:
-            app.set_status("就绪" if asr.is_ready else "模型加载失败")
+        _show_model_status()
 
+    _show_model_status()
     threading.Thread(target=_wait_ready, daemon=True).start()
 
     # ── 托盘图标 ─────────────────────────────────────────────────────────
@@ -243,7 +252,7 @@ def main() -> None:
             log.info("听写 %.1fs，识别耗时 %dms", len(audio) / config.sample_rate, asr_ms)
             if not raw:
                 if not capture.is_recording:
-                    app.set_status("就绪")
+                    _show_model_status()
                     tray.set_state("idle")
                 return
 

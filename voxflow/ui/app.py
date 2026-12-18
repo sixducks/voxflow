@@ -1227,7 +1227,7 @@ class VoxFlowApp(ctk.CTk):
                 if ready:
                     self._model_status.configure(text=_S.STATUS_OK, text_color=C_GREEN)
                 else:
-                    self._model_status.configure(text=_S.STATUS_LOAD, text_color=C_TEXT3)
+                    self._model_status.configure(text="● 加载失败", text_color=C_RED)
         self.schedule(_)
 
     def set_recording(self, state: bool) -> None:

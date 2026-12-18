@@ -17,6 +17,9 @@ _OUT_ZIP = _HERE / f"VoxFlow_source_{datetime.now().strftime('%Y%m%d')}.zip"
 _INCLUDE = [
     "voxflow",
     "assets",
+    "setup",
+    "VoxFlow.bat",
+    "VoxFlow_debug.bat",
     "run.py",
     "requirements.txt",
 ]

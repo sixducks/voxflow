@@ -10,19 +10,38 @@
 
 ## 新电脑首次安装
 
-**第一次用 `git clone` 下载源码，再安装运行环境。** 仓库不包含 Python 虚拟环境、模型权重或已打包的 Windows 程序。已经装好 VoxFlow 的电脑可以直接看[日常更新](#日常更新)。
+**在 64 位 Windows 10 或 11 上，下载源码后双击 [VoxFlow.bat](VoxFlow.bat) 即可。** 首次安装需要联网，不必提前装 Python，也不用手动选择 PyTorch 版本。
 
-如果手里已有打包好的 Windows 版本，把整个 `VoxFlow` 文件夹复制到新电脑上可写的位置，再双击 `VoxFlow.exe`。请保留与它同级的 `_internal` 文件夹。这种方式可以跳过下面的 Python 安装步骤，第一次启动仍需要下载模型。
-
-### 1. 下载源码
-
-准备一台 64 位 Windows 10 或 11 电脑，安装 [Git for Windows](https://git-scm.com/install/windows) 和 [64 位 Python 3.11](https://www.python.org/downloads/windows/)。如果使用 [Python 安装管理器](https://docs.python.org/3/using/windows.html)，可以先运行 `py install 3.11`。
-
-在准备存放项目的文件夹里打开 PowerShell，执行以下命令。
+安装 [Git for Windows](https://git-scm.com/install/windows)，在想存放项目的目录打开 PowerShell，运行下面的命令。
 
 ```powershell
 git clone https://github.com/sixducks/voxflow.git
-Set-Location voxflow
+```
+
+打开下载好的 `voxflow` 文件夹，双击 `VoxFlow.bat`。安装窗口会显示进度，完成前请不要关闭。显卡版的下载量较大，可能需要几分钟。
+
+主窗口打开后，VoxFlow 会从 ModelScope 下载听写模型。等左上角显示「就绪」，打开记事本，按一次 <kbd>F8</kbd>，说一句「明天下午三点开会」，再按一次 <kbd>F8</kbd>。文字出现在记事本里就可以用了。
+
+如果已经拿到打包好的 Windows 版，复制完整的 `VoxFlow` 目录，保留与 `VoxFlow.exe` 同级的 `_internal` 文件夹，双击 `VoxFlow.exe` 即可。打包版自带运行环境，模型仍在首次使用时下载。
+
+### 第一次启动时会做什么
+
+- 优先复用项目现有的 `.venv`。需要新建时，先找本机可用的 64 位 Python 3.11 或 3.12。找不到就下载 [Astral 提供的便携版 Python](https://github.com/astral-sh/python-build-standalone/releases/tag/20261215)，核对 SHA-256 后解压到项目内的 `.voxflow-runtime`。不会修改系统 PATH。
+- 首次安装 PyTorch 时会检测 NVIDIA 显卡和驱动，选择适用的 CUDA 版本。没有兼容显卡或显卡版安装失败时会尝试 CPU 版。已有的 PyTorch 和 TorchAudio 会保留。
+- 自动安装 [项目依赖](requirements.txt)，验证语音识别和桌面组件。如果尚无 `config.yaml`，会按检测结果生成初始配置。以后启动时先在本地检查环境，没有变化就直接启动。
+
+如果只想用 CPU，可以在**第一次启动前**进入项目根目录，运行 `.\VoxFlow.bat --cpu`。已有的显卡版环境可以直接在「语音模型 → 计算设备」中选择 `cpu`，从系统托盘退出后重新启动。
+
+<details>
+<summary>手动安装（需要指定 Python 或 PyTorch 版本时使用）</summary>
+
+### 1. 准备 Python
+
+安装 [64 位 Python 3.11](https://www.python.org/downloads/windows/)。如果使用 [Python 安装管理器](https://docs.python.org/3/using/windows.html)，可以先运行 `py install 3.11`。
+
+在已经下载的项目根目录打开 PowerShell。
+
+```powershell
 py -3.11 -m venv .venv
 .\.venv\Scripts\python.exe -m pip install --upgrade pip
 ```
@@ -54,21 +73,20 @@ py -3.11 -m venv .venv
 
 首次启动会自动生成 `config.yaml`，并从 ModelScope 下载 SenseVoice-Small。如果安装的是 CPU 版，在「语音模型 → 计算设备」里选择 `cpu`，从系统托盘退出后重新启动。
 
-等左上角显示「就绪」，打开记事本，点一下空白处，按 <kbd>F8</kbd>，说一句「明天下午三点开会」，再按 <kbd>F8</kbd>。文字出现在记事本里就说明听写可以用了。
-
-以后双击 [VoxFlow.bat](VoxFlow.bat) 启动。关闭主窗口后，程序仍在系统托盘运行，右键点击托盘图标可以彻底退出。
+</details>
 
 ## 日常更新
 
-从源码安装的用户先在系统托盘退出 VoxFlow，再在项目根目录打开 PowerShell。下面的命令会更新源码并补齐依赖，已有的虚拟环境和模型缓存可以继续使用。
+关闭主窗口后程序仍在系统托盘运行。更新前请右键点击托盘图标，选择「退出」，然后在项目根目录打开 PowerShell。
 
 ```powershell
 git pull --ff-only
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\VoxFlow.bat
 ```
 
-如果使用的是打包版，请先备份个人数据，再换用新版的完整程序目录。`git pull` 只更新 Git 仓库里的文件，不会重新生成 `VoxFlow.exe`。
+`git pull` 只更新源码。启动时会检查依赖清单和本地环境，自动补齐缺少的依赖。原有配置和模型缓存可以继续使用。
+
+打包版用户请先备份个人数据，再换用新版的完整程序目录。更新源码不会重新生成 `VoxFlow.exe`。
 
 ## 听写
 
@@ -113,13 +131,17 @@ git pull --ff-only
 
 配置、历史、统计和会议文件不会通过 Git 自动同步。`data/replacements.json` 是仓库跟踪的文件，修改后会出现在 `git status` 里。提交代码前请确认其中没有私人词条。
 
-新电脑上要重新创建 `.venv`。如果用过自定义悬浮按钮图片，也要把原图带过去，路径变化后在「基础设置」重新选择。会议原始录音或视频请另行备份。
+迁移源码版时不用复制 `.venv` 或 `.voxflow-runtime`，启动脚本会在新电脑上准备环境。如果用过自定义悬浮按钮图片，也要把原图带过去，路径变化后在「基础设置」重新选择。会议原始录音或视频请另行备份。
 
 ## 常见问题
 
 **双击启动后没有看到窗口**
 
-先看系统托盘。如果程序没有启动，双击 [VoxFlow_debug.bat](VoxFlow_debug.bat) 查看报错。提示找不到 Python 时，检查项目根目录下是否有 `.venv\Scripts\python.exe`。
+先看系统托盘。安装中断后，检查网络和磁盘空间，再双击 `VoxFlow.bat` 重试。也可以用 [VoxFlow_debug.bat](VoxFlow_debug.bat) 查看详细报错。若电脑限制 PowerShell 脚本运行，可以按上面的手动安装步骤直接启动 `run.py`。
+
+**提示缺少 MSVCP140.dll 或 Visual C++ 运行库**
+
+部分新装的 Windows 系统需要安装 [Microsoft Visual C++ 运行库（x64）](https://learn.microsoft.com/zh-cn/cpp/windows/latest-supported-vc-redist?view=msvc-170)。安装后重新双击 `VoxFlow.bat`。启动脚本不会自动修改系统运行库。
 
 **有录音提示，但没看到文字**
 

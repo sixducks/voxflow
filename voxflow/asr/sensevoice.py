@@ -97,6 +97,7 @@ class SenseVoiceEngine:
                     device = "cpu"
                     fallback_tried = True
                 else:
+                    self._model = None
                     log.exception("SenseVoice 模型加载失败")
                     self.ready.set()   # 仍然 set，避免 main loop 永久阻塞
                     return

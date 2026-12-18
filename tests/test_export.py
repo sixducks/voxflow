@@ -26,7 +26,11 @@ class SourceExportTests(unittest.TestCase):
                 self.assertEqual(asdict(VoxFlowConfig()), yaml.safe_load(archive.read("config.yaml")))
                 self.assertIn("voxflow/text/app_rules.yaml", names)
                 self.assertIn("voxflow/windows.py", names)
+                self.assertIn("VoxFlow.bat", names)
+                self.assertIn("VoxFlow_debug.bat", names)
+                self.assertIn("setup/prepare.ps1", names)
+                self.assertIn("setup/dependencies.py", names)
                 for name in names:
-                    self.assertFalse(name.startswith(("data/", "archive/", "prompts/")), name)
+                    self.assertFalse(name.startswith(("data/", "archive/", "prompts/", ".voxflow-runtime/", ".venv/")), name)
                     self.assertNotIn("__pycache__", name)
                     self.assertFalse(name.endswith(".log"), name)
