@@ -1,13 +1,5 @@
-# VoxFlow — 100% 本地、离线、零 API Key 的语音输入（SenseVoice-Small / FunASR）
-#
-# 安装步骤：
-#   1) 先单独安装 PyTorch（按你的 CUDA 驱动选 wheel；下例 cu126，CPU 用户去掉 --index-url）：
-#        pip install torch torchaudio --index-url https://download.pytorch.org/whl/cu126
-#   2) 再安装其余依赖：
-#        pip install -r requirements.txt
-#
-# 注（Python 3.13/3.14）：funasr 的部分依赖（如 editdistance）暂无预编译 wheel，
-#     需要 C++ 编译器（MS Build Tools）才能从源码构建。最省事是用 Python <= 3.12。
+# 先按 README 的「新电脑首次安装」选择 CPU 或 NVIDIA 版 PyTorch 和 TorchAudio，
+# 再用同一个虚拟环境的 Python 安装下列依赖。
 
 funasr
 sounddevice
